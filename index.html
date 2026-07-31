@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CodeVault — Your Snippet Library</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: #0d1117; color: #c9d1d9; font-family: 'Segoe UI', system-ui, sans-serif;
+            display: flex; justify-content: center; padding: 30px 15px; min-height: 100vh;
+        }
+        .container { width: 100%; max-width: 800px; }
+        h1 { text-align: center; font-size: 2rem; color: #58a6ff; margin-bottom: 5px; letter-spacing: 3px; }
+        .subtitle { text-align: center; color: #8b949e; font-size: 0.8rem; margin-bottom: 25px; }
+
+        .form-card {
+            background: #161b22; border: 1px solid #30363d; border-radius: 10px;
+            padding: 15px; margin-bottom: 20px;
+        }
+        input, textarea, select {
+            width: 100%; padding: 10px; margin-bottom: 10px; background: #0d1117;
+            border: 1px solid #30363d; border-radius: 6px; color: #c9d1d9;
+            font-family: 'Consolas', monospace; font-size: 0.9rem;
+        }
+        textarea { resize: vertical; min-height: 120px; }
+        .row { display: flex; gap: 10px; }
+        .row input, .row select { flex: 1; }
+        button {
+            padding: 10px 20px; border: 1px solid #30363d; border-radius: 6px;
+            cursor: pointer; font-size: 0.85rem; transition: all 0.2s;
+        }
+        .btn-save { background: #238636; color: white; border-color: #238636; }
+        .btn-save:hover { background: #2ea043; }
+        .btn-outline { background: transparent; color: #c9d1d9; }
+        .btn-outline:hover { background: #1f2937; }
+        .btn-danger { background: transparent; color: #f85149; border-color: #f85149; }
+        .btn-danger:hover { background: #f8514922; }
+
+        .search-bar { margin-bottom: 15px; }
+        .snippet {
+            background: #161b22; border: 1px solid #30363d; border-radius: 8px;
+            padding: 12px; margin-bottom: 12px;
+        }
+        .snippet-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+        .snippet-title { color: #58a6ff; font-weight: 600; }
+        .snippet-lang { color: #8b949e; font-size: 0.75rem; background: #21262d; padding: 2px 8px; border-radius: 4px; }
+        .snippet-code {
+            background: #0d1117; padding: 10px; border-radius: 6px; overflow-x: auto;
+            font-family: 'Consolas', 'Courier New', monospace; font-size: 0.85rem;
+            white-space: pre-wrap; color: #7ee787; margin-bottom: 8px;
+        }
+        .snippet-tags { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 8px; }
+        .tag { background: #1f2937; color: #58a6ff; padding: 2px 8px; border-radius: 4px; font-size: 0.7rem; }
+        .snippet-actions { display: flex; gap: 8px; }
+        .empty { text-align: center; color: #8b949e; padding: 40px; }
+        .toast {
+            position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+            background: #238636; color: white; padding: 10px 20px; border-radius: 8px;
+            font-size: 0.9rem; opacity: 0; transition: opacity 0.3s;
+        }
+        .toast.show { opacity: 1; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>CodeVault</h1>
+        <div class="subtitle">Your Personal Code Snippet Library</div>
+
+        <!-- Add/Edit Form -->
+        <div class="form-card" id="formCard" style="display:none">
+            <input type="text" id="snippetTitle" placeholder="Title (e.g. Quick Sort in Python)">
+            <div class="row">
+                <select id="snippetLang">
+                    <option value="">Select Language</option>
+                    <option>JavaScript</option><option>Python</option><option>Java</option>
+                    <option>HTML</option><option>CSS</option><option>SQL</option>
+                    <option>Bash</option><option>Other</option>
+                </select>
+                <input type="text" id="snippetTags" placeholder="Tags: algorithm, sorting, python (comma separated)">
+            </div>
+            <textarea id="snippetCode" placeholder="Paste your code here..."></textarea>
+            <div style="display:flex; gap:10px">
+                <button class="btn-save" onclick="saveSnippet()">Save Snippet</button>
+                <button class="btn-outline" onclick="cancelEdit()">Cancel</button>
+            </div>
+        </div>
+
+        <!-- Toolbar -->
+        <div style="display:flex; gap:10px; margin-bottom:15px; flex-wrap:wrap">
+            <button class="btn-save" onclick="showForm()">+ New Snippet</button>
+            <button class="btn-outline" onclick="exportSnippets()">Export</button>
+            <button class="btn-outline" onclick="document.getElementById('importFile').click()">Import</button>
+            <input type="file" id="importFile" accept=".json" style="display:none" onchange="importSnippets(event)">
+            <button class="btn-danger" onclick="clearAll()">Clear All</button>
+        </div>
+
+        <!-- Search -->
+        <input class="search-bar" type="text" id="searchInput" placeholder="Search snippets..." oninput="renderSnippets()">
+
+        <!-- Snippet List -->
+        <div id="snippetList"></div>
+        <div id="toast" class="toast"></div>
+    </div>
+
+    <script>
+        let snippets = JSON.parse(localStorage.getItem('codevault_snippets') || '[]');
+        let editingId = null;
+
+        function showForm(id = null) {
+            document.getElementById('formCard').style.display = 'block';
+            if (id !== null) {
+                const s = snippets.find(s => s.id === id);
+                if (!s) return;
+                document.getElementById('snippetTitle').value = s.title;
+                document.getElementById('snippetLang').value = s.lang;
+                document.getElementById('snippetTags').value = s.tags.join(', ');
+                document.getElementById('snippetCode').value = s.code;
+                editingId = id;
+            } else {
+                editingId = null;
+                document.getElementById('snippetTitle').value = '';
+                document.getElementById('snippetLang').value = '';
+                document.getElementById('snippetTags').value = '';
+                document.getElementById('snippetCode').value = '';
+            }
+        }
+
+        function cancelEdit() {
+            document.getElementById('formCard').style.display = 'none';
+            editingId = null;
+        }
+
+        function saveSnippet() {
+            const title = document.getElementById('snippetTitle').value.trim();
+            const lang = document.getElementById('snippetLang').value;
+            const tags = document.getElementById('snippetTags').value.split(',').map(t => t.trim()).filter(Boolean);
+            const code = document.getElementById('snippetCode').value.trim();
+            if (!title || !code) return toast('Title and code are required.');
+
+            if (editingId !== null) {
+                const s = snippets.find(s => s.id === editingId);
+                if (s) { s.title = title; s.lang = lang; s.tags = tags; s.code = code; s.updated = Date.now(); }
+            } else {
+                snippets.push({ id: Date.now(), title, lang, tags, code, created: Date.now(), updated: Date.now() });
+            }
+            localStorage.setItem('codevault_snippets', JSON.stringify(snippets));
+            cancelEdit();
+            renderSnippets();
+            toast('Snippet saved!');
+        }
+
+        function deleteSnippet(id) {
+            snippets = snippets.filter(s => s.id !== id);
+            localStorage.setItem('codevault_snippets', JSON.stringify(snippets));
+            renderSnippets();
+            toast('Snippet deleted.');
+        }
+
+        function copySnippet(code) {
+            navigator.clipboard.writeText(code).then(() => toast('Copied to clipboard!'));
+        }
+
+        function exportSnippets() {
+            const blob = new Blob([JSON.stringify(snippets, null, 2)], { type: 'application/json' });
+            const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+            a.download = 'codevault-backup.json'; a.click();
+        }
+
+        function importSnippets(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+                try {
+                    const imported = JSON.parse(reader.result);
+                    if (Array.isArray(imported)) {
+                        snippets = [...snippets, ...imported];
+                        localStorage.setItem('codevault_snippets', JSON.stringify(snippets));
+                        renderSnippets();
+                        toast('Snippets imported!');
+                    }
+                } catch { toast('Invalid file.'); }
+            };
+            reader.readAsText(file);
+            e.target.value = '';
+        }
+
+        function clearAll() {
+            if (confirm('Delete all snippets? This cannot be undone.')) {
+                snippets = [];
+                localStorage.removeItem('codevault_snippets');
+                renderSnippets();
+            }
+        }
+
+        function renderSnippets() {
+            const list = document.getElementById('snippetList');
+            const q = (document.getElementById('searchInput')?.value || '').toLowerCase();
+            const filtered = snippets
+                .filter(s => !q || s.title.toLowerCase().includes(q) || s.tags.some(t => t.toLowerCase().includes(q)) || s.lang.toLowerCase().includes(q))
+                .sort((a, b) => b.updated - a.updated);
+
+            if (!filtered.length) {
+                list.innerHTML = '<div class="empty">No snippets yet. Click "+ New Snippet" to add one.</div>';
+                return;
+            }
+            list.innerHTML = filtered.map(s => `
+                <div class="snippet">
+                    <div class="snippet-header">
+                        <span class="snippet-title">${esc(s.title)}</span>
+                        <span class="snippet-lang">${esc(s.lang || 'Other')}</span>
+                    </div>
+                    <div class="snippet-code">${esc(s.code)}</div>
+                    ${s.tags.length ? `<div class="snippet-tags">${s.tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : ''}
+                    <div class="snippet-actions">
+                        <button class="btn-outline" onclick="copySnippet('${escAttr(s.code)}')">Copy</button>
+                        <button class="btn-outline" onclick="showForm(${s.id})">Edit</button>
+                        <button class="btn-danger" onclick="deleteSnippet(${s.id})">Delete</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function esc(str) { const d = document.createElement('div'); d.textContent = str; return d.innerHTML; }
+        function escAttr(str) { return str.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n'); }
+
+        function toast(msg) {
+            const t = document.getElementById('toast');
+            t.textContent = msg; t.classList.add('show');
+            setTimeout(() => t.classList.remove('show'), 2000);
+        }
+
+        renderSnippets();
+    </script>
+</body>
+      </html>

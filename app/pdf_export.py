@@ -28,23 +28,27 @@ def compile_batches(entries,output_dir,batch_size=50):
     for bidx,batch in enumerate(batches,1):
         pdf=CodePDF(bidx,len(batches)); pdf.add_page()
         pdf.set_font("Courier","B",15); pdf.set_text_color(0,0,0)
-        pdf.multi_cell(0,8,"CODEVAULT SOURCE CODE COLLECTION")
+        pdf.multi_cell(0,8,"CODEVAULT SOURCE CODE COLLECTION",new_x="LMARGIN",new_y="NEXT")
         pdf.set_font("Courier","",9)
-        pdf.multi_cell(0,5,safe(f"Part {bidx}/{len(batches)} | Entries {((bidx-1)*batch_size)+1}-{((bidx-1)*batch_size)+len(batch)} | {len(batch)} files"))
+        summary=f"Part {bidx}/{len(batches)} | Entries {((bidx-1)*batch_size)+1}-{((bidx-1)*batch_size)+len(batch)} | {len(batch)} files"
+        pdf.multi_cell(0,5,safe(summary),new_x="LMARGIN",new_y="NEXT")
         pdf.ln(3)
         for local_idx,item in enumerate(batch,1):
             global_idx=(bidx-1)*batch_size+local_idx
             pdf.set_fill_color(232,236,240); pdf.set_font("Courier","B",8)
-            pdf.multi_cell(0,6,safe(f"[{global_idx:04d}/{len(entries):04d}] {item['application']} | {item['language']}"),fill=True)
+            label=f"[{global_idx:04d}/{len(entries):04d}] {item['application']} | {item['language']}"
+            pdf.multi_cell(0,6,safe(label),fill=True,new_x="LMARGIN",new_y="NEXT")
             pdf.set_font("Courier","",8)
             metadata=[f"Platform: {item['platform']}",f"Repository: {item['repository']}",f"File: {item['path']}",f"Source: {item['source_url']}",f"Licence: {item.get('license') or 'Not declared in repository metadata'}"]
             for line in metadata:
-                for part in wrapped(line,100): pdf.multi_cell(0,4,safe(part))
+                for part in wrapped(line,100):
+                    pdf.multi_cell(0,4,safe(part),new_x="LMARGIN",new_y="NEXT")
             pdf.ln(1); pdf.set_font("Courier","",7)
             content=item.get("content","") or "[No text content returned]"
             for line in content.splitlines() or [""]:
                 if len(line)>1200: line=line[:1200]+" ... [line truncated]"
-                for part in wrapped(line,88): pdf.multi_cell(0,3.4,safe(part))
+                for part in wrapped(line,88):
+                    pdf.multi_cell(0,3.4,safe(part),new_x="LMARGIN",new_y="NEXT")
             pdf.ln(5)
         path=os.path.join(output_dir,f"CodeVault_Source_Archive_{bidx:03d}.pdf")
         pdf.output(path); paths.append(path)

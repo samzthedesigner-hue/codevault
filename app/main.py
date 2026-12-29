@@ -77,7 +77,7 @@ async def startup():
         await db.connect()
     except Exception as exc:
         app.state.db_error=type(exc).__name__
-    if settings.d1_worker_url and settings.sync_secret and db.pool():
+    if settings.d1_worker_url and settings.app_access_password and db.pool():
         _sync_task=asyncio.create_task(_sync_outbox_loop())
 
 @app.on_event("shutdown")

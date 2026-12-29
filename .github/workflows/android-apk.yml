@@ -47,7 +47,7 @@ jobs:
               KEY_ALIAS="$(sed -n 's/^keyAlias=//p' signing/keystore.properties)"
             else
               STORE_PASS="$(openssl rand -hex 24)"
-              KEY_PASS="$(openssl rand -hex 24)"
+              KEY_PASS="$STORE_PASS"
               KEY_ALIAS="codevault"
               keytool -genkeypair -v -keystore "$KEY_FILE" -storepass "$STORE_PASS" -keypass "$KEY_PASS" -alias "$KEY_ALIAS" -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=CodeVault,O=CodeVault,C=NG"
               printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\n' "$STORE_PASS" "$KEY_PASS" "$KEY_ALIAS" > signing/keystore.properties
@@ -66,7 +66,7 @@ jobs:
             KEY_ALIAS="codevault"
             keytool -genkeypair -v -keystore "$KEY_FILE" -storepass "$STORE_PASS" -keypass "$KEY_PASS" -alias "$KEY_ALIAS" -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=CodeVault Bootstrap,O=CodeVault,C=NG"
           fi
-          echo "CV_KEYSTORE_FILE=$KEY_FILE" >> "$GITHUB_ENV"
+          echo "::add-mask::$STORE_PASS"\n          echo "::add-mask::$KEY_PASS"\n          echo "CV_KEYSTORE_FILE=$KEY_FILE" >> "$GITHUB_ENV"
           echo "CV_KEYSTORE_PASSWORD=$STORE_PASS" >> "$GITHUB_ENV"
           echo "CV_KEY_PASSWORD=$KEY_PASS" >> "$GITHUB_ENV"
           echo "CV_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"

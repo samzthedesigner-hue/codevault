@@ -51,6 +51,7 @@ jobs:
             fi
             echo "D1 database is ready."
           fi
+          echo "d1_database_id=$D1_DATABASE_ID" >> "$GITHUB_OUTPUT"
           cat > wrangler.toml <<EOF
           name = "codevault-edge"
           main = "src/index.ts"

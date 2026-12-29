@@ -129,7 +129,53 @@ async def list_repository_files(repo):
             return [{"path":x["path"],"size":x.get("size",0),"sha":x.get("oid"),"raw_url":f"https://huggingface.co/{prefix}{full}/resolve/{quote(branch,safe='')}/{quote(x['path'],safe='/')}","source_url":f"https://huggingface.co/{prefix}{full}/blob/{quote(branch,safe='')}/{quote(x['path'],safe='/')}"} for x in files if x.get("type")=="file"]
     raise ValueError(f"File listing is not implemented for {platform}")
 
+async def download_software_heritage(repo):
+    origin=repo.get("full_name") or repo.get("url")
+    api="https://archive.softwareheritage.org/api/1"
+    headers={"User-Agent":"CodeVault-OpenSource-Discovery/0.1"}
+    async with httpx.AsyncClient(timeout=30,follow_redirects=True,headers=headers) as client:
+        visits_response=await client.get(f"{api}/origin/{quote(origin,safe='')}/visits/")
+        visits_response.raise_for_status()
+        visits=visits_response.json()
+        visit=next((v for v in reversed(visits) if v.get("snapshot")),None)
+        if not visit: return []
+        snap_response=await client.get(f"{api}/snapshot/{visit['snapshot']}/")
+        snap_response.raise_for_status()
+        branches=snap_response.json().get("branches") or {}
+        branch=next((v for v in branches.values() if v and v.get("target_type")=="revision"),None)
+        if not branch: return []
+        revision_response=await client.get(f"{api}/revision/{branch['target']}/")
+        revision_response.raise_for_status()
+        root=revision_response.json().get("directory")
+        if not root: return []
+        pending=[("",root)]; files=[]; seen=set()
+        while pending and len(files)<settings.max_files_per_repository:
+            parent,directory=pending.pop()
+            if directory in seen: continue
+            seen.add(directory)
+            response=await client.get(f"{api}/directory/{directory}/")
+            response.raise_for_status()
+            for entry in response.json():
+                path=f"{parent}/{entry['name']}".lstrip("/")
+                if entry.get("type")=="dir": pending.append((path,entry["target"]))
+                elif entry.get("type")=="file":
+                    lang=language_for_path(path)
+                    if not lang or should_ignore(path) or entry.get("length",0)>settings.max_file_bytes: continue
+                    files.append({"path":path,"language":lang,"repository":origin,"application":repo.get("name",origin),"platform":"software_heritage","repository_url":repo.get("url",origin),"source_url":f"https://archive.softwareheritage.org/browse/content/{entry['target']}/","raw_url":f"{api}/content/{entry['target']}/raw/","sha":entry.get("target"),"size":entry.get("length",0),"license":None,"record_kind":"file"})
+                    if len(files)>=settings.max_files_per_repository: break
+        sem=asyncio.Semaphore(6)
+        async def fetch(item):
+            async with sem:
+                try:
+                    response=await client.get(item["raw_url"])
+                    if response.status_code!=200 or len(response.content)>settings.max_file_bytes:return None
+                    return {**item,"content":response.content.decode("utf-8",errors="replace"),"size":len(response.content)}
+                except httpx.HTTPError:return None
+        return [item for item in await asyncio.gather(*(fetch(item) for item in files)) if item]
+
 async def download_source_files(repo):
+    if repo["platform"]=="software_heritage":
+        return await download_software_heritage(repo)
     if repo["platform"]=="huggingface" and repo.get("kind")=="dataset":
         try:
             samples=await download_hf_dataset_samples(repo)

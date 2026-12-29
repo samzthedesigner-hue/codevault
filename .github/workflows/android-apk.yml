@@ -6,6 +6,9 @@ on:
 permissions:
   contents: write
   actions: read
+concurrency:
+  group: codevault-android-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   android:
     runs-on: ubuntu-latest
@@ -66,7 +69,9 @@ jobs:
             KEY_ALIAS="codevault"
             keytool -genkeypair -v -keystore "$KEY_FILE" -storepass "$STORE_PASS" -keypass "$KEY_PASS" -alias "$KEY_ALIAS" -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=CodeVault Bootstrap,O=CodeVault,C=NG"
           fi
-          echo "::add-mask::$STORE_PASS"\n          echo "::add-mask::$KEY_PASS"\n          echo "CV_KEYSTORE_FILE=$KEY_FILE" >> "$GITHUB_ENV"
+          echo "::add-mask::$STORE_PASS"
+          echo "::add-mask::$KEY_PASS"
+          echo "CV_KEYSTORE_FILE=$KEY_FILE" >> "$GITHUB_ENV"
           echo "CV_KEYSTORE_PASSWORD=$STORE_PASS" >> "$GITHUB_ENV"
           echo "CV_KEY_PASSWORD=$KEY_PASS" >> "$GITHUB_ENV"
           echo "CV_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
@@ -84,6 +89,7 @@ jobs:
           path: app/build/outputs/apk/release/app-release.apk
           retention-days: 30
       - name: Publish APK as GitHub Release
+        if: ${{ github.event.repository.private == true }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}

@@ -110,8 +110,12 @@ class MainActivity : FragmentActivity() {
    request("GET","/api/catalog"){_,err->
     if(err==null){
      serverConnected=true
-     if(biometricAvailable()) enrollBiometricCredential(auth) else {showNotebook();toast("Fingerprint authentication is unavailable on this device; account login remains available.")}
-     runLoginSyncProbe()
+     if(biometricAvailable()) enrollBiometricCredential(auth) else {
+      showNotebook()
+      runLoginSyncProbe()
+      syncServerDatabases()
+      toast("Fingerprint authentication is unavailable on this device; account login remains available.")
+     }
     }else{auth="";serverConnected=false;toast("Account verification failed: $err")}
    }
   },top(18))
@@ -148,7 +152,7 @@ class MainActivity : FragmentActivity() {
     getSharedPreferences("codevault_biometric",Context.MODE_PRIVATE).edit()
      .putString("iv",Base64.encodeToString(authenticated.iv,Base64.NO_WRAP))
      .putString("ciphertext",Base64.encodeToString(encrypted,Base64.NO_WRAP)).apply()
-    auth=value;serverConnected=true;showNotebook();toast("Fingerprint unlock enabled")
+    auth=value;serverConnected=true;showNotebook();runLoginSyncProbe();syncServerDatabases();toast("Fingerprint unlock enabled")
    }
   }catch(e:Exception){showNotebook();toast("Could not enable fingerprint unlock: ${e.message}")}
  }
@@ -163,7 +167,7 @@ class MainActivity : FragmentActivity() {
     val credential=String(authenticated.doFinal(encrypted),Charsets.UTF_8)
     auth=credential
     request("GET","/api/catalog"){_,err->
-     if(err==null){serverConnected=true;showNotebook();runLoginSyncProbe()}
+     if(err==null){serverConnected=true;showNotebook();runLoginSyncProbe();syncServerDatabases()}
      else{auth="";serverConnected=false;toast("Server sign-in failed: $err. Your local vault is still available.");showCredentialEnrollment()}
     }
    }

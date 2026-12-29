@@ -82,7 +82,7 @@ async def list_repository_files(repo):
                 while pending and visited<20000:
                     current=pending.pop(0); endpoint=f"https://api.github.com/repos/{owner}/{name}/contents"
                     if current: endpoint+="/"+quote(current,safe="/")
-                    page=await c.get(endpoint,params={"ref":branch},headers=headers)
+                    page=await c.get(endpoint,params={"ref":branch})
                     if page.status_code==403: break
                     page.raise_for_status(); nodes=page.json()
                     if not isinstance(nodes,list): nodes=[nodes]

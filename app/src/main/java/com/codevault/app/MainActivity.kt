@@ -38,6 +38,9 @@ class MainActivity : Activity() {
  private lateinit var status:TextView
  private val exportRequest=4101
  private val importRequest=4102
+ private val archiveRequest=4103
+ private val selectedRepositories=linkedMapOf<String,JSONObject>()
+ private var pendingArchiveJobId:String?=null
  private var screenState="login"
  private var refreshAction:(()->Unit)?=null
  private var gestureStartX=0f
@@ -291,6 +294,7 @@ class MainActivity : Activity() {
    if(selected.isEmpty()){toast("Select at least one source");return@button}
    loadPage(true)
   },top(14))
+  root.addView(button("Create PDF archive from selected repositories"){createPdfArchive()},top(10))
   root.addView(button("Back to notebook"){showNotebook()},top(10))
  }
  private fun addSearchResultCard(results:LinearLayout,item:JSONObject){
@@ -299,6 +303,8 @@ class MainActivity : Activity() {
   card.addView(label(name,15f,blue,true),match())
   card.addView(label(item.optString("platform")+" · "+item.optString("kind")+" · "+item.optString("language"),11f,muted),top(4))
   card.addView(label(item.optString("description").ifBlank{"No description supplied."},12f,white),top(6))
+  val selectionKey=item.optString("platform")+":"+item.optString("full_name")
+  card.addView(CheckBox(this).apply{text="Include in PDF archive";setTextColor(muted);buttonTintList=android.content.res.ColorStateList.valueOf(blue);isChecked=selectedRepositories.containsKey(selectionKey);setOnCheckedChangeListener{_,checked->if(checked)selectedRepositories[selectionKey]=JSONObject(item.toString()) else selectedRepositories.remove(selectionKey)}},top(4))
   val actions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
   actions.addView(button("Inspect"){android.app.AlertDialog.Builder(this@MainActivity).setTitle(name).setMessage(item.toString(2)).setPositiveButton("Close",null).show()},LinearLayout.LayoutParams(0,dp(44),1f))
   actions.addView(button("Copy link"){copy(item.optString("url"))},LinearLayout.LayoutParams(0,dp(44),1f))
@@ -306,6 +312,52 @@ class MainActivity : Activity() {
   card.addView(actions,top(8))
   if(item.optString("platform")!="software_heritage")card.addView(button("Browse files and source code"){browseRepositoryFiles(item)},top(6))
   results.addView(card,top(10))
+ }
+ private fun createPdfArchive(){
+  if(!serverConnected||auth.isBlank()){toast("Connect to CodeVault before generating PDFs");return}
+  if(selectedRepositories.isEmpty()){toast("Select at least one repository first");return}
+  val repositories=JSONArray()
+  selectedRepositories.values.forEach{repositories.put(it)}
+  val payload=JSONObject().put("repositories",repositories).put("batch_size",50)
+  toast("Starting PDF archive job…")
+  request("POST","/api/exports",payload){data,err->
+   if(err!=null){toast("Could not start PDF export: $err");return@request}
+   val id=data?.optString("id").orEmpty()
+   if(id.isBlank()){toast("Export service returned no job ID");return@request}
+   selectedRepositories.clear()
+   pollExportJob(id,0)
+  }
+ }
+ private fun pollExportJob(jobId:String,attempt:Int){
+  if(attempt>=180){toast("PDF export is taking longer than expected. Check export history later.");return}
+  request("GET","/api/exports/"+jobId){data,err->
+   if(err!=null){android.os.Handler(mainLooper).postDelayed({pollExportJob(jobId,attempt+1)},5000);return@request}
+   when(data?.optString("status")){
+    "completed"->{
+     pendingArchiveJobId=jobId
+     val intent=Intent(Intent.ACTION_CREATE_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="application/zip";putExtra(Intent.EXTRA_TITLE,"CodeVault_Source_Archives.zip")}
+     startActivityForResult(intent,archiveRequest)
+    }
+    "failed"->toast("PDF export failed: "+data.optString("error","Unknown error"))
+    else->android.os.Handler(mainLooper).postDelayed({pollExportJob(jobId,attempt+1)},5000)
+   }
+  }
+ }
+ private fun downloadExportArchive(jobId:String,destination:android.net.Uri){
+  executor.execute{
+   var connection:HttpURLConnection?=null
+   try{
+    connection=(URL(BuildConfig.API_BASE_URL.trimEnd('/')+"/api/exports/"+jobId+"/download").openConnection() as HttpURLConnection).apply{
+     requestMethod="GET";connectTimeout=15000;readTimeout=120000;setRequestProperty("Authorization",auth);setRequestProperty("Accept","application/zip")
+    }
+    if(connection.responseCode !in 200..299)throw Exception("Download failed (HTTP "+connection.responseCode+")")
+    val bytes=connection.inputStream.use{it.readBytes()}
+    if(bytes.isEmpty())throw Exception("The generated archive was empty")
+    contentResolver.openOutputStream(destination)?.use{it.write(bytes)}?:throw Exception("Could not write the selected file")
+    runOnUiThread{toast("PDF archive saved · "+bytes.size+" bytes")}
+   }catch(e:Exception){runOnUiThread{toast("PDF download failed: "+(e.message?:"network error"))}}
+   finally{connection?.disconnect()}
+  }
  }
  private fun browseRepositoryFiles(repo:JSONObject){
   screenState="repository_files";refreshAction={browseRepositoryFiles(repo)}
@@ -451,6 +503,10 @@ class MainActivity : Activity() {
     val json=JSONArray();vault.snippets().forEach{json.put(it)}
     contentResolver.openOutputStream(data.data!!)?.use{it.write(json.toString(2).toByteArray(Charsets.UTF_8))}
     toast("Notebook backup exported")
+   }else if(requestCode==archiveRequest){
+    val jobId=pendingArchiveJobId?:throw Exception("No completed export is awaiting download")
+    pendingArchiveJobId=null
+    downloadExportArchive(jobId,data.data!!)
    }else if(requestCode==importRequest){
     val raw=contentResolver.openInputStream(data.data!!)?.bufferedReader()?.use{it.readText()}?:throw Exception("Could not read file")
     val imported=JSONArray(raw);var count=0

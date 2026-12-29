@@ -2,7 +2,7 @@ import os, tempfile, zipfile, shutil, uuid, asyncio, hashlib
 import httpx
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, BackgroundTasks
-from fastapi.responses import HTMLResponse, FileResponse
+from fastapi.responses import HTMLResponse, FileResponse, JSONResponse, Response\nimport base64, hmac
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from .providers import search_all

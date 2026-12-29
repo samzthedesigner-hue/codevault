@@ -1,4 +1,5 @@
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
+val buildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
 android {
  namespace = "com.codevault.app"
  compileSdk = 35
@@ -6,8 +7,8 @@ android {
   applicationId = "com.codevault.app"
   minSdk = 26
   targetSdk = 35
-  versionCode = 1
-  versionName = "1.0.0"
+  versionCode = buildNumber
+  versionName = "1.0.$buildNumber"
   buildConfigField("String", "API_BASE_URL", "\"https://codevault-web.onrender.com\"")
  }
  signingConfigs {

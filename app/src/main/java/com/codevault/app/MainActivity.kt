@@ -58,7 +58,7 @@ class MainActivity : Activity() {
    val u=user.text.toString().trim();val p=pass.text.toString()
    if(u.isBlank()||p.isBlank()){toast("Enter your app login details");return@button}
    auth="Basic "+Base64.encodeToString("$u:$p".toByteArray(),Base64.NO_WRAP)
-   request("GET","/api/catalog"){_,err->if(err==null){serverConnected=true;showNotebook()} else {auth="";serverConnected=false;showNotebook();toast("Server unavailable. Local vault is still ready: $err")}}
+   request("GET","/api/catalog"){_,err->if(err==null){serverConnected=true;showNotebook()} else {auth="";serverConnected=false;showNotebook();toast("Could not connect to CodeVault: $err. Local vault is still ready.")}}
   },top(18))
   root.addView(button("Open local vault offline"){auth="";serverConnected=false;showNotebook()},top(10))
   root.addView(label("Your notebook is stored on this device. Server sync is optional.",12f,muted),top(18))

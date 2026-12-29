@@ -184,7 +184,7 @@ class MainActivity : Activity() {
  private fun showSearch(){
   layout()
   root.addView(label("PUBLIC CODE SEARCH",22f,white,true),match())
-  root.addView(label("Search across GitHub, GitLab, Hugging Face, Codeberg and Software Heritage. Results are mirrored as metadata; source files are not downloaded.",12f,muted),top(6))
+  root.addView(label("Search by application, repository, or programming language (Python, Java, Kotlin, JavaScript, C++, Rust…). Browse matching projects, open their file trees, and inspect individual source files inside CodeVault. Files are fetched only when opened.",12f,muted),top(6))
   val query=input("Search repositories, libraries, datasets or models")
   val language=input("Language filter (optional, e.g. Python)")
   root.addView(query,top(14));root.addView(language,top(8))
@@ -220,11 +220,75 @@ class MainActivity : Activity() {
      actions.addView(button("Inspect"){android.app.AlertDialog.Builder(this@MainActivity).setTitle(name).setMessage(item.toString(2)).setPositiveButton("Close",null).show()},LinearLayout.LayoutParams(0,dp(44),1f))
      actions.addView(button("Copy link"){copy(item.optString("url"))},LinearLayout.LayoutParams(0,dp(44),1f))
      actions.addView(button("Save"){vault.upsertMirror("search-"+item.optString("platform")+"-"+item.optString("id"),"Neon PostgreSQL","search_result",name,item.optString("platform")+" · "+item.optString("language"),item.optString("description")+"\n"+item.optString("url"),item);toast("Search result mirrored into this device SQL database")},LinearLayout.LayoutParams(0,dp(44),1f))
-     card.addView(actions,top(8));results.addView(card,top(10))
+     card.addView(actions,top(8))
+     if(item.optString("platform")!="software_heritage"){
+      card.addView(button("Browse files and source code"){browseRepositoryFiles(item)},top(6))
+     }
+     results.addView(card,top(10))
     }
    }
   },top(14))
   root.addView(button("Back to notebook"){showNotebook()},top(10))
+ }
+ private fun browseRepositoryFiles(repo:JSONObject){
+  val platform=repo.optString("platform")
+  val fullName=repo.optString("full_name")
+  val payload=JSONObject().put("platform",platform).put("full_name",fullName)
+   .put("branch",repo.optString("default_branch","main")).put("kind",repo.optString("kind","repository"))
+  layout()
+  root.addView(label(fullName,20f,white,true),match())
+  root.addView(label("Source files · metadata first, content loaded only when opened",12f,muted),top(6))
+  val files=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+  root.addView(files,top(12))
+  root.addView(button("Back to search"){showSearch()},top(12))
+  files.addView(label("Loading repository file tree…",13f,muted))
+  request("POST","/api/repository/files",payload){data,err->
+   files.removeAllViews()
+   if(err!=null){files.addView(label("Could not list files: $err",13f,muted));return@request}
+   val rows=data?.optJSONArray("files")?:JSONArray()
+   files.addView(label("\${data?.optInt("count",rows.length())?:rows.length()} source files found"+if(data?.optBoolean("truncated")==true)" · showing first 1,000" else "",12f,blue,true))
+   if(rows.length()==0)files.addView(label("No supported source files were found in this repository.",13f,muted),top(8))
+   for(i in 0 until rows.length()){
+    val file=rows.getJSONObject(i)
+    val card=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(10),dp(10),dp(10),dp(10));setBackgroundColor(panel)}
+    card.addView(label(file.optString("path"),13f,white,true),match())
+    card.addView(label(file.optString("language")+" · "+file.optLong("size")+" bytes",10f,muted),top(3))
+    card.addView(button("Open source code"){openRepositoryFile(repo,file)},top(6))
+    files.addView(card,top(8))
+   }
+  }
+ }
+ private fun openRepositoryFile(repo:JSONObject,file:JSONObject){
+  val payload=JSONObject().put("platform",repo.optString("platform"))
+   .put("full_name",repo.optString("full_name")).put("branch",repo.optString("default_branch","main"))
+   .put("kind",repo.optString("kind","repository")).put("path",file.optString("path"))
+  toast("Opening source file…")
+  request("POST","/api/repository/file",payload){data,err->
+   if(err!=null){toast("Could not open source file: $err");return@request}
+   val content=data?.optString("content").orEmpty()
+   val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(8),dp(12),dp(8))}
+   val code=TextView(this).apply{text=content;textSize=12f;typeface=Typeface.MONOSPACE;setTextColor(Color.rgb(195,222,255));setTextIsSelectable(true);setPadding(dp(8),dp(8),dp(8),dp(8))}
+   val scroller=ScrollView(this);scroller.addView(code);box.addView(scroller,LinearLayout.LayoutParams(-1,dp(430)))
+   val dialog=android.app.AlertDialog.Builder(this).setTitle(file.optString("path")).setView(box)
+    .setNegativeButton("Close",null).setNeutralButton("Copy",null).setPositiveButton("Save to all databases",null).create()
+   dialog.setOnShowListener{
+    dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).setOnClickListener{copy(content)}
+    dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+     val title=(repo.optString("full_name")+"/"+file.optString("path")).take(160)
+     val localId=vault.saveSnippet(null,title,file.optString("language","Other"),JSONArray(),content)
+     toast("Saved locally; synchronizing server copies…")
+     if(serverConnected&&auth.isNotBlank()){
+      val save=JSONObject().put("title",title).put("language",file.optString("language","Other")).put("tags",JSONArray().put(repo.optString("platform"))).put("code",content)
+      request("POST","/api/snippets",save){saved,saveErr->
+       if(saveErr==null){val remoteId=saved?.optString("id").orEmpty();if(remoteId.isNotBlank())vault.setServerId(localId,remoteId);toast("Saved to Android SQLite, Neon and queued for Cloudflare D1")}
+       else toast("Saved on this device; server retry needed: $saveErr")
+      }
+     }else toast("Saved locally. Connect to CodeVault to sync to Neon and D1.")
+     dialog.dismiss()
+    }
+   }
+   dialog.show()
+  }
  }
  private fun showMirror(){
   layout()

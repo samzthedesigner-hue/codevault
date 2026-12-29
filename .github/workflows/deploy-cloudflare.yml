@@ -10,7 +10,6 @@ permissions:
   contents: read
 jobs:
   deploy:
-    if: ${{ vars.ENABLE_CLOUDFLARE_DEPLOY == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -98,27 +98,18 @@ class MainActivity : FragmentActivity() {
  private fun showCredentialEnrollment(){
   layout()
   root.addView(logoView(),LinearLayout.LayoutParams(dp(76),dp(76)).apply{gravity=Gravity.CENTER;bottomMargin=dp(12)})
-  root.addView(label("ONE-TIME ACCOUNT SETUP",20f,blue,true),match())
-  root.addView(label("Sign in once to securely enable fingerprint unlock. Your password is encrypted with Android Keystore and is never stored as plain text.",12f,muted),top(8))
-  val user=input("Username").apply{setText("owner")}
-  val pass=input("App password").apply{inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD}
-  root.addView(user,top(24));root.addView(pass,top(10))
-  root.addView(button("Verify account and enable fingerprint"){
-   val u=user.text.toString().trim();val p=pass.text.toString()
-   if(u.isBlank()||p.isBlank()){toast("Enter your account password once");return@button}
-   auth="Basic "+Base64.encodeToString("$u:$p".toByteArray(),Base64.NO_WRAP)
-   request("GET","/api/catalog"){_,err->
-    if(err==null){
-     serverConnected=true
-     if(biometricAvailable()) enrollBiometricCredential(auth) else {
-      showNotebook()
-      runLoginSyncProbe()
-      syncServerDatabases()
-      toast("Fingerprint authentication is unavailable on this device; account login remains available.")
-     }
-    }else{auth="";serverConnected=false;toast("Account verification failed: $err")}
+  root.addView(label("FINGERPRINT SETUP",20f,blue,true),match())
+  root.addView(label("No account, username or password required. CodeVault creates a private device key and protects it with your phone's fingerprint authentication.",12f,muted),top(8))
+  root.addView(button("🫆  SET UP FINGERPRINT ACCESS"){
+   if(!biometricAvailable()){toast("Enable fingerprint authentication in Android settings first");return@button}
+   val bytes=ByteArray(32);java.security.SecureRandom().nextBytes(bytes)
+   val token=Base64.encodeToString(bytes,Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+   val payload=JSONObject().put("token",token)
+   request("POST","/api/device/enroll",payload){_,err->
+    if(err!=null){toast("Device setup failed: $err");return@request}
+    enrollBiometricCredential("Bearer "+token)
    }
-  },top(18))
+  },top(22))
   root.addView(button("Open local vault offline"){auth="";serverConnected=false;showNotebook()},top(10))
  }
  private fun biometricKey():SecretKey{

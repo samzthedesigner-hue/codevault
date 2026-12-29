@@ -26,7 +26,7 @@ async def save_repositories(items):
                 stars=EXCLUDED.stars,license_spdx=EXCLUDED.license_spdx,updated_at=now()
                 RETURNING id,platform,full_name,name,description,html_url,primary_language,stars
             """,x["platform"],str(x.get("id","")),x["full_name"],x["name"],x.get("description",""),x["url"],x.get("clone_url"),x.get("default_branch"),x.get("language"),int(x.get("stars") or 0),x.get("license"),json.dumps({"kind":x.get("kind","repository")}))
-            await conn.execute("INSERT INTO sync_outbox(entity_type,entity_id,operation,payload) VALUES('repository',$1,'upsert',$2::jsonb)",str(row["id"]),json.dumps(dict(row)))
+            await conn.execute("INSERT INTO sync_outbox(entity_type,entity_id,operation,payload) VALUES('repository',$1,'upsert',$2::jsonb)",str(row["id"]),json.dumps({**dict(row),"id":str(row["id"])}))
 
 async def create_job(job_id,batch_size,options):
     if not _pool: return
@@ -45,7 +45,7 @@ async def update_job(job_id,**fields):
     async with _pool.acquire() as conn:
         await conn.execute("UPDATE export_jobs SET "+", ".join(setters)+" WHERE id=$1::uuid",*values)
 
-async def save_export_entries(job_id,entries,pdfs):
+async def save_export_entries(job_id,entries,pdfs,batch_size=50):
     if not _pool: return
     import os
     from pathlib import PurePosixPath
@@ -58,4 +58,4 @@ async def save_export_entries(job_id,entries,pdfs):
                 ON CONFLICT(platform,repository_name,path,record_kind) DO UPDATE SET size_bytes=EXCLUDED.size_bytes,sha=EXCLUDED.sha,source_url=EXCLUDED.source_url
             """,repo,item["platform"],item["repository"],item["path"],item["path"].split("/")[-1],item["language"],PurePosixPath(item["path"]).suffix,item.get("size",0),item.get("sha"),item.get("raw_url"),item.get("source_url"),item.get("content","")[:1000])
         for index,path in enumerate(pdfs,1):
-            await conn.execute("INSERT INTO export_files(job_id,batch_number,entry_start,entry_end,file_name,file_size) VALUES($1::uuid,$2,$3,$4,$5,$6)",job_id,index,(index-1)*50+1,min(index*50,len(entries)),os.path.basename(path),os.path.getsize(path))
+            await conn.execute("INSERT INTO export_files(job_id,batch_number,entry_start,entry_end,file_name,file_size) VALUES($1::uuid,$2,$3,$4,$5,$6)",job_id,index,(index-1)*batch_size+1,min(index*batch_size,len(entries)),os.path.basename(path),os.path.getsize(path))

@@ -265,6 +265,7 @@ class MainActivity : FragmentActivity() {
    if(err!=null){status.text="Sync failed";toast("Server mirror sync failed: $err");return@request}
    Thread {
     try{
+    vault.purgeDiagnosticMirrorItems()
     var saved=0
     val neon=data?.optJSONObject("neon")?:JSONObject()
     val repos=neon.optJSONArray("repositories")?:JSONArray()

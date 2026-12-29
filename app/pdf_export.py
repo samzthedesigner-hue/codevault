@@ -46,7 +46,6 @@ def compile_batches(entries,output_dir,batch_size=50):
             pdf.ln(1); pdf.set_font("Courier","",7)
             content=item.get("content","") or "[No text content returned]"
             for line in content.splitlines() or [""]:
-                if len(line)>1200: line=line[:1200]+" ... [line truncated]"
                 for part in wrapped(line,88):
                     pdf.multi_cell(0,3.4,safe(part),new_x="LMARGIN",new_y="NEXT")
             pdf.ln(5)

@@ -8,6 +8,9 @@ class Settings(BaseSettings):
     hf_token: str = ""
     codeberg_token: str = ""
     app_signing_key: str = ""
+    app_env: str = "development"
+    app_access_username: str = "owner"
+    app_access_password: str = ""
     d1_worker_url: str = ""
     sync_secret: str = ""
     max_repositories_per_export: int = 20

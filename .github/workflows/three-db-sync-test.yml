@@ -85,20 +85,25 @@ jobs:
           ROW_ID: ${{ steps.neon.outputs.row_id }}
         run: |
           python - <<'PY'
-          import os, time, requests
-          import psycopg
+          import os, requests
           row_id=os.environ.get("ROW_ID","")
-          if not row_id:
-              raise SystemExit(0)
+          if not row_id: raise SystemExit(0)
+          base=os.environ["WORKER_URL"].rstrip("/")
+          token=os.environ.get("DEVICE_TOKEN","")
+          if token:
+              response=requests.delete(base+"/api/snippets/"+row_id,headers={"Authorization":"Bearer "+token},timeout=25)
+              response.raise_for_status()
+          elif os.environ.get("DATABASE_URL"):
+              import psycopg
+              with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+                  with conn.cursor() as cur: cur.execute("DELETE FROM code_snippets WHERE id=%s::uuid",(row_id,))
           if os.environ.get("DATABASE_URL"):
+              import psycopg
               with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
                   with conn.cursor() as cur:
-                      cur.execute("DELETE FROM code_snippets WHERE id=%s::uuid", (row_id,))
-          if os.environ.get("DEVICE_TOKEN"):
-              payload={"id":int(time.time()*1000),"entity_type":"code_snippet","entity_id":row_id,"operation":"delete","payload":{"id":row_id}}
-              response=requests.post(os.environ["WORKER_URL"].rstrip("/")+"/internal/sync",json={"events":[payload]},headers={"Authorization":"Bearer "+os.environ["DEVICE_TOKEN"]},timeout=20)
-              response.raise_for_status()
-          print("Temporary Neon and D1 synchronization probe cleaned up.")
+                      cur.execute("SELECT 1 FROM code_snippets WHERE id=%s::uuid",(row_id,))
+                      assert cur.fetchone() is None, "Probe remains in Neon after cleanup"
+          print("Temporary Neon probe deleted; D1 projection deletion requested through Cloudflare.")
           PY
       - name: Verify Android local database test contract
         run: |

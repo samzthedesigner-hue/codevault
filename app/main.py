@@ -40,6 +40,15 @@ class ExportRequest(BaseModel):
     repositories:list[dict]=Field(min_length=1,max_length=20)
     batch_size:int=Field(default=50,ge=1,le=500)
 
+class RepositoryBrowseRequest(BaseModel):
+    platform:str
+    full_name:str=Field(min_length=1,max_length=300)
+    branch:str="main"
+    kind:str="repository"
+
+class RepositoryFileRequest(RepositoryBrowseRequest):
+    path:str=Field(min_length=1,max_length=1000)
+
 async def _sync_outbox_loop():
     async with httpx.AsyncClient(timeout=15) as client:
         while True:
@@ -95,6 +104,57 @@ async def search(req:SearchRequest):
         return {"query":req.query,"count":len(results),"results":results}
     except Exception as exc:
         raise HTTPException(502,f"Federated search failed: {type(exc).__name__}")
+
+@app.post("/api/repository/files")
+async def repository_files(req:RepositoryBrowseRequest):
+    """Return source-file metadata only. File bodies are fetched only after the user opens a file."""
+    from .mirror import list_repository_files
+    from .languages import language_for_path, should_ignore
+    if req.platform not in {"github","gitlab","codeberg","huggingface"}:
+        raise HTTPException(400,"This source does not support repository file browsing.")
+    repo={"platform":req.platform,"full_name":req.full_name,"default_branch":req.branch or "main","kind":req.kind,
+          "url":("https://huggingface.co/"+("datasets/" if req.kind=="dataset" else "")+req.full_name) if req.platform=="huggingface" else
+                ("https://gitlab.com/"+req.full_name if req.platform=="gitlab" else
+                 ("https://codeberg.org/"+req.full_name if req.platform=="codeberg" else "https://github.com/"+req.full_name))}
+    try:
+        files=await list_repository_files(repo)
+        visible=[]
+        for item in files:
+            language=language_for_path(item["path"])
+            if not language or should_ignore(item["path"]): continue
+            visible.append({"path":item["path"],"size":item.get("size",0),"language":language,
+                            "source_url":item.get("source_url"),"raw_url":item.get("raw_url")})
+        visible.sort(key=lambda x:(x["path"].count("/"),x["path"].lower()))
+        return {"repository":req.full_name,"platform":req.platform,"branch":repo["default_branch"],
+                "count":len(visible),"files":visible[:1000],"truncated":len(visible)>1000}
+    except Exception as exc:
+        raise HTTPException(502,f"Could not list repository files: {type(exc).__name__}")
+
+@app.post("/api/repository/file")
+async def repository_file(req:RepositoryFileRequest):
+    """Fetch one selected source file for in-app inspection; no bulk download."""
+    from .mirror import list_repository_files
+    if req.platform not in {"github","gitlab","codeberg","huggingface"}:
+        raise HTTPException(400,"This source does not support file viewing.")
+    repo={"platform":req.platform,"full_name":req.full_name,"default_branch":req.branch or "main","kind":req.kind,
+          "url":("https://huggingface.co/"+("datasets/" if req.kind=="dataset" else "")+req.full_name) if req.platform=="huggingface" else
+                ("https://gitlab.com/"+req.full_name if req.platform=="gitlab" else
+                 ("https://codeberg.org/"+req.full_name if req.platform=="codeberg" else "https://github.com/"+req.full_name))}
+    try:
+        files=await list_repository_files(repo)
+        item=next((x for x in files if x["path"]==req.path),None)
+        if not item or not item.get("raw_url"): raise HTTPException(404,"Source file not found.")
+        async with httpx.AsyncClient(timeout=20,follow_redirects=True) as client:
+            response=await client.get(item["raw_url"],headers={"User-Agent":"CodeVault-Android/1.0"})
+            response.raise_for_status()
+            if len(response.content)>settings.max_file_bytes: raise HTTPException(413,"This file is too large to preview in the app.")
+            content=response.content.decode("utf-8",errors="replace")
+        return {"repository":req.full_name,"platform":req.platform,"path":req.path,
+                "language":__import__("app.languages",fromlist=["language_for_path"]).language_for_path(req.path),
+                "source_url":item.get("source_url"),"content":content,"size":len(response.content)}
+    except HTTPException: raise
+    except Exception as exc:
+        raise HTTPException(502,f"Could not open source file: {type(exc).__name__}")
 
 async def _run_export(job_id,req):
     workdir=tempfile.mkdtemp(prefix="codevault-")

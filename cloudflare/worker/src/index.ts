@@ -21,6 +21,13 @@ export default {
       if(statements.length)await env.DB.batch(statements);
       return json({accepted:events.length});
     }
+    if(request.method==="GET"&&url.pathname==="/api/edge/mirror"){
+      if(!env.DB)return json({error:"D1 binding is not configured"},503);
+      const q=(url.searchParams.get("q")||"").slice(0,120);
+      const repositories=await env.DB.prepare("SELECT * FROM repository_projection WHERE (?='' OR full_name LIKE '%'||?||'%' OR description LIKE '%'||?||'%') ORDER BY updated_at DESC LIMIT 500").bind(q,q,q).all();
+      const events=await env.DB.prepare("SELECT * FROM sync_events WHERE (?='' OR entity_type LIKE '%'||?||'%' OR entity_id LIKE '%'||?||'%' OR payload LIKE '%'||?||'%') ORDER BY created_at DESC LIMIT 500").bind(q,q,q,q).all();
+      return json({repositories:repositories.results,sync_events:events.results});
+    }
     if(request.method==="GET"&&url.pathname==="/api/edge/repositories"){
       if(!env.DB)return json({error:"D1 binding is not configured"},503);
       const q=(url.searchParams.get("q")||"").slice(0,120);

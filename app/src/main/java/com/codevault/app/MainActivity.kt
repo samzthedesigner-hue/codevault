@@ -175,6 +175,11 @@ class MainActivity : Activity() {
      val p=events.getJSONObject(i);val title=p.optString("entity_type")+" · "+p.optString("entity_id")
      vault.upsertMirror("d1-event-"+p.optString("event_id"),"Cloudflare D1","sync_event",title,p.optString("operation"),p.optString("payload",p.toString()),p);saved++
     }
+    val edgeSnippets=edge.optJSONArray("code_snippets")?:JSONArray()
+    for(i in 0 until edgeSnippets.length()){
+     val p=edgeSnippets.getJSONObject(i)
+     vault.upsertMirror("d1-code-snippet-"+p.optString("id"),"Cloudflare D1","code_snippet",p.optString("title"),p.optString("language"),p.optString("code"),p);saved++
+    }
     runOnUiThread{val edgeReady=edge.optBoolean("available",false);status.text="$saved records mirrored · Neon connected · Cloudflare D1 "+if(edgeReady)"connected" else "not connected";toast(if(edgeReady)"Neon and Cloudflare D1 mirrored locally" else "Neon mirrored; Cloudflare D1 is not connected yet")}
     }catch(e:Exception){runOnUiThread{status.text="Mirror sync failed";toast("Mirror data error: ${e.message}")}}
    }.start()
@@ -246,7 +251,7 @@ class MainActivity : Activity() {
    files.removeAllViews()
    if(err!=null){files.addView(label("Could not list files: $err",13f,muted));return@request}
    val rows=data?.optJSONArray("files")?:JSONArray()
-   files.addView(label("\${data?.optInt("count",rows.length())?:rows.length()} source files found"+if(data?.optBoolean("truncated")==true)" · showing first 1,000" else "",12f,blue,true))
+   files.addView(label("${data?.optInt("count",rows.length())?:rows.length()} source files found"+if(data?.optBoolean("truncated")==true)" · showing first 1,000" else "",12f,blue,true))
    if(rows.length()==0)files.addView(label("No supported source files were found in this repository.",13f,muted),top(8))
    for(i in 0 until rows.length()){
     val file=rows.getJSONObject(i)

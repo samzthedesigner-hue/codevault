@@ -71,9 +71,16 @@ async def list_repository_files(repo):
         if platform=="gitlab":
             project=quote(full,safe="")
             headers={"PRIVATE-TOKEN":settings.gitlab_token} if settings.gitlab_token else {}
-            r=await c.get(f"https://gitlab.com/api/v4/projects/{project}/repository/tree",params={"ref":branch,"recursive":"true","per_page":100},headers=headers)
-            r.raise_for_status(); items=r.json()
-            return [{"path":x["path"],"size":0,"sha":x.get("id"),"raw_url":f"https://gitlab.com/{full}/-/raw/{branch}/{quote(x['path'],safe='/')}","source_url":f"https://gitlab.com/{full}/-/blob/{branch}/{x['path']}"} for x in items if x.get("type")=="blob"]
+            items=[]; page=1
+            while page<=100:
+                r=await c.get(f"https://gitlab.com/api/v4/projects/{project}/repository/tree",params={"ref":branch,"recursive":"true","per_page":100,"page":page},headers=headers)
+                r.raise_for_status(); batch=r.json()
+                if not batch: break
+                items.extend(batch)
+                next_page=r.headers.get("X-Next-Page","")
+                if not next_page: break
+                page=int(next_page)
+            return [{"path":x["path"],"size":0,"sha":x.get("id"),"raw_url":f"https://gitlab.com/{full}/-/raw/{quote(branch,safe='')}/{quote(x['path'],safe='/')}","source_url":f"https://gitlab.com/{full}/-/blob/{quote(branch,safe='')}/{quote(x['path'],safe='/')}"} for x in items if x.get("type")=="blob"]
         if platform=="codeberg":
             owner,name=full.split("/",1)
             r=await c.get(f"https://codeberg.org/api/v1/repos/{owner}/{name}/git/trees/{quote(branch,safe='')}",params={"recursive":"true"})

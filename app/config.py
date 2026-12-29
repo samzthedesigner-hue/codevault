@@ -8,6 +8,8 @@ class Settings(BaseSettings):
     hf_token: str = ""
     codeberg_token: str = ""
     app_signing_key: str = ""
+    d1_worker_url: str = ""
+    sync_secret: str = ""
     max_repositories_per_export: int = 20
     max_files_per_repository: int = 5000
     max_file_bytes: int = 300_000

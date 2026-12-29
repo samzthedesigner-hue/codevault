@@ -175,7 +175,7 @@ class MainActivity : Activity() {
      val p=events.getJSONObject(i);val title=p.optString("entity_type")+" · "+p.optString("entity_id")
      vault.upsertMirror("d1-event-"+p.optString("event_id"),"Cloudflare D1","sync_event",title,p.optString("operation"),p.optString("payload",p.toString()),p);saved++
     }
-    runOnUiThread{status.text="$saved records mirrored into this device's SQL database";toast("Server databases mirrored locally")}
+    runOnUiThread{val edgeReady=edge.optBoolean("available",false);status.text="$saved records mirrored · Neon connected · Cloudflare D1 "+if(edgeReady)"connected" else "not connected";toast(if(edgeReady)"Neon and Cloudflare D1 mirrored locally" else "Neon mirrored; Cloudflare D1 is not connected yet")}
     }catch(e:Exception){runOnUiThread{status.text="Mirror sync failed";toast("Mirror data error: ${e.message}")}}
    }.start()
   }
@@ -333,7 +333,7 @@ class MainActivity : Activity() {
  private fun logoView()=ImageView(this).apply{setImageResource(R.drawable.ic_codevault);scaleType=ImageView.ScaleType.FIT_CENTER}
  private fun input(h:String)=EditText(this).apply{hint=h;textSize=14f;setTextColor(white);setHintTextColor(muted);setPadding(dp(13),dp(8),dp(13),dp(8));setBackgroundColor(panel)}
  private fun label(value:String,size:Float,color:Int,bold:Boolean=false)=TextView(this).apply{text=value;textSize=size;setTextColor(color);if(bold)setTypeface(typeface,Typeface.BOLD)}
- private fun button(value:String,action:()->Unit)=Button(this).apply{text=value;textSize=13f;setTextColor(white);backgroundTintList=android.content.res.ColorStateList.valueOf(Color.rgb(28,75,139));setOnClickListener{action()}}
+ private fun button(value:String,action:()->Unit)=Button(this).apply{text=value;textSize=12f;isAllCaps=false;minHeight=dp(44);setTextColor(white);backgroundTintList=android.content.res.ColorStateList.valueOf(Color.rgb(28,75,139));setOnClickListener{action()}}
  private fun match()=LinearLayout.LayoutParams(-1,-2)
  private fun top(v:Int)=LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(v)}
  private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()

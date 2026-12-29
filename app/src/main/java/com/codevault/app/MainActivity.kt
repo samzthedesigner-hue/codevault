@@ -207,12 +207,13 @@ class MainActivity : Activity() {
   var lastQuery=""
   var lastLanguage="All"
   var lastPlatforms=emptyList<String>()
+  lateinit var loadPage:(Boolean)->Unit
   val loadMore=button("Load more results"){
    currentPage++
    loadPage(false)
   }
   loadMore.isEnabled=false
-  fun loadPage(reset:Boolean){
+  loadPage = { reset:Boolean ->
    if(reset){
     currentPage=1
     lastQuery=query.text.toString().trim()

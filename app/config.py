@@ -1,9 +1,10 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import Field
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", populate_by_name=True)
     database_url: str = ""
-    hf_token: str = ""
+    hf_token: str = Field(default="", validation_alias="HF_ACCESS_TOKEN")
     app_signing_key: str = ""
     app_env: str = "development"
     app_access_username: str = "owner"

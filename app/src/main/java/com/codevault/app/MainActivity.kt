@@ -56,9 +56,9 @@ class MainActivity : FragmentActivity() {
  private var gestureStartX=0f
  private var gestureStartY=0f
 
- override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);vault=VaultDatabase(this);window.statusBarColor=navy;window.navigationBarColor=navy;warmRenderInBackground();showLogin()}
+ override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);vault=VaultDatabase(this);window.statusBarColor=navy;window.navigationBarColor=navy;warmRenderInBackground();showNotebook();connectToCloudflare()}
  private fun warmRenderInBackground(){
-  // Wake the PDF/export service without delaying the Android UI or login.
+  // Wake the PDF/export service through Cloudflare without delaying the UI.
   executor.execute{
    try{
     val connection=(URL(BuildConfig.API_BASE_URL.trimEnd('/')+"/api/pdf/health").openConnection() as HttpURLConnection)
@@ -73,6 +73,13 @@ class MainActivity : FragmentActivity() {
   val scroll=ScrollView(this).apply{setBackgroundColor(navy)}
   root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(24),dp(20),dp(28));setBackgroundColor(navy)}
   scroll.addView(root);setContentView(scroll);return root
+ }
+ private fun connectToCloudflare(){
+  request("GET","/health"){data,err->
+   serverConnected=err==null&&data?.optString("edge")=="cloudflare"
+   if(serverConnected){status.text="Cloudflare connected · Local SQL vault ready";syncServerDatabases()}
+   else{status.text="Offline · Local SQL vault ready";if(err!=null)toast("Cloud sync unavailable; all local features remain available.")}
+  }
  }
  private fun showLogin(){
   screenState="login";refreshAction=null
@@ -194,7 +201,7 @@ class MainActivity : FragmentActivity() {
   }
  }
  private fun showNotebook(){
-  screenState="notebook";refreshAction={if(serverConnected)syncServerDatabases() else toast("Connect to refresh server data")}
+  screenState="notebook";refreshAction={syncServerDatabases()}
   layout()
   root.addView(logoView(),LinearLayout.LayoutParams(dp(64),dp(64)).apply{gravity=Gravity.CENTER;bottomMargin=dp(8)})
   root.addView(label("CODEVAULT",26f,white,true),match())
@@ -225,7 +232,7 @@ class MainActivity : FragmentActivity() {
    override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){loadSnippets(searchInput.text.toString())}
    override fun afterTextChanged(s:android.text.Editable?){}
   })
-  root.addView(button("Log out"){auth="";serverConnected=false;showLogin()},top(22));loadSnippets()
+  root.addView(button("Refresh cloud data"){syncServerDatabases()},top(22));loadSnippets()
  }
  private fun saveSnippet(){
   val title=titleInput.text.toString().trim();val code=codeInput.text.toString()
@@ -233,7 +240,7 @@ class MainActivity : FragmentActivity() {
   val tags=JSONArray();tagsInput.text.toString().split(",").map{it.trim()}.filter{it.isNotEmpty()}.forEach{tags.put(it)}
   val id=vault.saveSnippet(editingId?.toLongOrNull(),title,languageInput.text.toString().trim().ifBlank{"Other"},tags,code)
   toast(if(editingId==null)"Saved to this device's SQL database" else "Updated in this device's SQL database")
-  if(serverConnected && auth.isNotBlank()){
+  run {
    val payload=JSONObject().put("title",title).put("language",languageInput.text.toString().trim().ifBlank{"Other"}).put("tags",tags).put("code",code)
    val remoteId=if(editingId!=null)vault.serverId(id) else null
    val method=if(remoteId.isNullOrBlank())"POST" else "PUT"
@@ -671,7 +678,7 @@ class MainActivity : FragmentActivity() {
    var conn:HttpURLConnection?=null
    try{
     conn=(URL(BuildConfig.API_BASE_URL.trimEnd('/')+path).openConnection() as HttpURLConnection).apply{
-     requestMethod=method;connectTimeout=20000;readTimeout=60000;setRequestProperty("Authorization",auth);setRequestProperty("Accept","application/json")
+     requestMethod=method;connectTimeout=20000;readTimeout=60000;if(auth.isNotBlank())setRequestProperty("Authorization",auth);setRequestProperty("Accept","application/json")
      if(body!=null){doOutput=true;setRequestProperty("Content-Type","application/json; charset=utf-8");outputStream.use{it.write(body.toString().toByteArray(Charsets.UTF_8))}}
     }
     val code=conn.responseCode;val stream=if(code in 200..299)conn.inputStream else conn.errorStream

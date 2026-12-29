@@ -32,7 +32,7 @@ async def require_personal_access(request,call_next):
     return await call_next(request)
 
 class SearchRequest(BaseModel):
-    query:str=Field(min_length=2,max_length=180)
+    query:str=Field(default="",max_length=180)
     language:str="All"
     limit:int=Field(default=10,ge=1,le=30)
     platforms:list[str]|None=None
@@ -98,6 +98,8 @@ async def health():
 
 @app.post("/api/search")
 async def search(req:SearchRequest):
+    if len(req.query.strip())<2 and req.language=="All":
+        raise HTTPException(422,"Enter an application/repository name or choose a programming language.")
     try:
         results=await search_all(req.query,req.language,req.limit,req.platforms)
         await db.save_repositories(results)

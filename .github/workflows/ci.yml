@@ -25,4 +25,12 @@ jobs:
           openssl rand -out "$RUNNER_TEMP/codevault-signing/test-signing.key" 48
           chmod 600 "$RUNNER_TEMP/codevault-signing/test-signing.key"
           test -s "$RUNNER_TEMP/codevault-signing/test-signing.key"
-          rm -rf "$RUNNER_TEMP/codevault-signing"
+      - name: Keep bootstrap signing key in a short-lived private artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: codevault-ci-signing-key-bootstrap
+          path: ${{ runner.temp }}/codevault-signing/test-signing.key
+          retention-days: 1
+      - name: Remove temporary signing material
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/codevault-signing"

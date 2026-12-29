@@ -19,8 +19,6 @@ jobs:
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
           DATABASE_URL: ${{ secrets.DATABASE_URL || secrets.NEON_DATABASE_URL }}
           HF_ACCESS_TOKEN: ${{ secrets.HF_ACCESS_TOKEN }}
-          D1_WORKER_URL: ${{ secrets.D1_WORKER_URL || secrets.CLOUDFLARE_WORKER_URL || 'https://codevault-edge.samzthedesigner.workers.dev' }}
-          SYNC_SECRET: ${{ secrets.SYNC_SECRET }}
           APP_ACCESS_USERNAME: ${{ secrets.APP_ACCESS_USERNAME || 'owner' }}
           APP_ACCESS_PASSWORD: ${{ secrets.APP_ACCESS_PASSWORD }}
         run: |
@@ -30,11 +28,9 @@ jobs:
           payload="$(jq -n \
             --arg db "$DATABASE_URL" \
             --arg hf "$HF_ACCESS_TOKEN" \
-            --arg worker "$D1_WORKER_URL" \
-            --arg sync "$SYNC_SECRET" \
             --arg username "$APP_ACCESS_USERNAME" \
             --arg password "$APP_ACCESS_PASSWORD" \
-            '[{key:"DATABASE_URL",value:$db},{key:"HF_ACCESS_TOKEN",value:$hf},{key:"D1_WORKER_URL",value:$worker},{key:"SYNC_SECRET",value:$sync},{key:"APP_ENV",value:"production"},{key:"APP_ACCESS_USERNAME",value:$username},{key:"APP_ACCESS_PASSWORD",value:$password}] | map(select(.value != ""))')"
+            '[{key:"DATABASE_URL",value:$db},{key:"HF_ACCESS_TOKEN",value:$hf},{key:"D1_WORKER_URL",value:"https://codevault-edge.samzthedesigner.workers.dev"},{key:"APP_ENV",value:"production"},{key:"APP_ACCESS_USERNAME",value:$username},{key:"APP_ACCESS_PASSWORD",value:$password}] | map(select(.value != ""))')"
           if [ "$(echo "$payload" | jq 'length')" -lt 2 ]; then
             echo "No runtime secrets were supplied; refusing to deploy an unconfigured service."
             exit 1

@@ -71,6 +71,31 @@ jobs:
           assert found and probe in found.get("code",""), "D1 read-after-write mismatch"
           print("Cloudflare D1 write/read: PASS")
           PY
+      - name: Remove temporary synchronization probes
+        if: always() && steps.neon.outputs.row_id != ''
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL || secrets.NEON_DATABASE_URL }}
+          WORKER_URL: ${{ vars.CLOUDFLARE_WORKER_URL || 'https://codevault-edge.samzthedesigner.workers.dev' }}
+          APP_ACCESS_USERNAME: ${{ secrets.APP_ACCESS_USERNAME || 'owner' }}
+          APP_ACCESS_PASSWORD: ${{ secrets.APP_ACCESS_PASSWORD }}
+          ROW_ID: ${{ steps.neon.outputs.row_id }}
+        run: |
+          python - <<'PY'
+          import os, time, requests
+          import psycopg
+          row_id=os.environ.get("ROW_ID","")
+          if not row_id:
+              raise SystemExit(0)
+          if os.environ.get("DATABASE_URL"):
+              with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+                  with conn.cursor() as cur:
+                      cur.execute("DELETE FROM code_snippets WHERE id=%s::uuid", (row_id,))
+          if os.environ.get("APP_ACCESS_PASSWORD"):
+              payload={"id":int(time.time()*1000),"entity_type":"code_snippet","entity_id":row_id,"operation":"delete","payload":{"id":row_id}}
+              response=requests.post(os.environ["WORKER_URL"].rstrip("/")+"/internal/sync",json={"events":[payload]},auth=(os.environ.get("APP_ACCESS_USERNAME","owner"),os.environ["APP_ACCESS_PASSWORD"]),timeout=20)
+              response.raise_for_status()
+          print("Temporary Neon and D1 synchronization probe cleaned up.")
+          PY
       - name: Verify Android local database test contract
         run: |
           set -euo pipefail

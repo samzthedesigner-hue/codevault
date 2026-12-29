@@ -156,6 +156,13 @@ class MainActivity : FragmentActivity() {
    cipher.init(Cipher.DECRYPT_MODE,biometricKey(),GCMParameterSpec(128,iv))
    biometricPrompt(cipher){authenticated->
     val credential=String(authenticated.doFinal(encrypted),Charsets.UTF_8)
+    if(credential.startsWith("Basic ")){
+     prefs.edit().clear().apply()
+     auth="";serverConnected=false
+     showCredentialEnrollment()
+     toast("Security update: set up fingerprint access again. No account details are needed.")
+     return@biometricPrompt
+    }
     auth=credential
     request("GET","/api/catalog"){_,err->
      if(err==null){serverConnected=true;showNotebook();runLoginSyncProbe();syncServerDatabases()}

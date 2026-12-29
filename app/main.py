@@ -1,4 +1,5 @@
-import os, tempfile, zipfile, shutil, uuid, asyncio\nimport httpx
+import os, tempfile, zipfile, shutil, uuid, asyncio
+import httpx
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, BackgroundTasks
 from fastapi.responses import HTMLResponse, FileResponse
@@ -6,12 +7,14 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from .providers import search_all
 from .mirror import download_source_files
-from .pdf_export import compile_batches\nfrom .config import settings
+from .pdf_export import compile_batches
+from .config import settings
 from . import db
 
 app=FastAPI(title="CodeVault",version="0.1.0",description="Federated open-source source-code discovery and automatic 50-entry PDF archiver.")
 app.mount("/static",StaticFiles(directory="app/static"),name="static")
 JOBS={}
+_sync_task=None
 
 class SearchRequest(BaseModel):
     query:str=Field(min_length=2,max_length=180)
@@ -22,19 +25,46 @@ class ExportRequest(BaseModel):
     repositories:list[dict]=Field(min_length=1,max_length=20)
     batch_size:int=Field(default=50,ge=1,le=500)
 
+async def _sync_outbox_loop():
+    async with httpx.AsyncClient(timeout=15) as client:
+        while True:
+            ids=[]
+            try:
+                events=await db.pending_outbox(100)
+                if events:
+                    ids=[e["id"] for e in events]
+                    payload=[{"id":e["id"],"entity_type":e["entity_type"],"entity_id":e["entity_id"],"operation":e["operation"],"payload":e["payload"]} for e in events]
+                    response=await client.post(settings.d1_worker_url.rstrip("/")+"/internal/sync",json={"events":payload},headers={"Authorization":"Bearer "+settings.sync_secret})
+                    response.raise_for_status()
+                    await db.mark_outbox_delivered(ids)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                if ids:
+                    try: await db.mark_outbox_failed(ids,type(exc).__name__)
+                    except Exception: pass
+            await asyncio.sleep(15)
+
 @app.on_event("startup")
 async def startup():
+    global _sync_task
     try:
         await db.connect()
     except Exception as exc:
-        # The app remains usable for discovery; health reports database degradation.
         app.state.db_error=type(exc).__name__
+    if settings.d1_worker_url and settings.sync_secret and db.pool():
+        _sync_task=asyncio.create_task(_sync_outbox_loop())
 
 @app.on_event("shutdown")
 async def shutdown():
+    global _sync_task
+    if _sync_task:
+        _sync_task.cancel()
+        try: await _sync_task
+        except asyncio.CancelledError: pass
     await db.close()
 
-\nasync def _sync_outbox_loop():\n    async with httpx.AsyncClient(timeout=15) as client:\n        while True:\n            try:\n                events=await db.pending_outbox(100)\n                if events:\n                    ids=[e["id"] for e in events]\n                    payload=[{k:v for k,v in e.items() if k!="id"}|{"id":e["id"]} for e in events]\n                    response=await client.post(settings.d1_worker_url.rstrip("/")+"/internal/sync",json={"events":payload},headers={"Authorization":"Bearer "+settings.sync_secret})\n                    response.raise_for_status()\n                    await db.mark_outbox_delivered(ids)\n            except asyncio.CancelledError: raise\n            except Exception as exc:\n                try:\n                    if "ids" in locals(): await db.mark_outbox_failed(ids,type(exc).__name__)\n                except Exception: pass\n            await asyncio.sleep(15)\n\n@app.get("/",response_class=HTMLResponse)
+@app.get("/",response_class=HTMLResponse)
 async def home():
     return Path("app/static/index.html").read_text(encoding="utf-8")
 
@@ -63,7 +93,8 @@ async def _run_export(job_id,req):
             except Exception as exc:
                 JOBS[job_id]["warnings"].append(f"{repo.get('full_name','repository')}: {type(exc).__name__}")
         if not entries: raise ValueError("No supported text source files were found in the selected repositories.")
-        JOBS[job_id]["status"]="compiling"; JOBS[job_id]["total_entries"]=len(entries)
+        JOBS[job_id]["status"]="compiling"
+        JOBS[job_id]["total_entries"]=len(entries)
         await db.update_job(job_id,status="compiling",total_entries=len(entries))
         pdfs=compile_batches(entries,workdir,req.batch_size)
         zip_path=os.path.join(workdir,"CodeVault_Source_Archives.zip")
@@ -79,7 +110,6 @@ async def _run_export(job_id,req):
 
 @app.post("/api/exports",status_code=202)
 async def create_export(req:ExportRequest,background:BackgroundTasks):
-    if len(req.repositories)>20: raise HTTPException(400,"Maximum 20 repositories per export.")
     job_id=str(uuid.uuid4())
     JOBS[job_id]={"id":job_id,"status":"queued","total_entries":0,"total_pdfs":0,"warnings":[]}
     await db.create_job(job_id,req.batch_size,{"repositories":[r.get("full_name") for r in req.repositories]})

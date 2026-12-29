@@ -58,8 +58,13 @@ class VaultDatabase(context: Context) : SQLiteOpenHelper(context, "codevault_loc
         return out
     }
     fun purgeDiagnosticMirrorItems() {
-        writableDatabase.delete("mirror_items", "kind IN ('sync_event','sync_outbox') OR title LIKE '[CodeVault Sync Probe]%' OR content LIKE 'Three-database read/write probe:%' OR payload LIKE '%system-probe%'", null)
-        writableDatabase.execSQL("UPDATE mirror_items SET kind='repository_bookmark' WHERE kind='search_result'")
+        // The mirror is a code-content view, not a cache of repository metadata,
+        // dataset listings, sync events, or export bookkeeping.
+        writableDatabase.delete(
+            "mirror_items",
+            "kind NOT IN ('source_file','code_snippet') OR title LIKE '[CodeVault Sync Probe]%' OR content LIKE 'Three-database read/write probe:%' OR payload LIKE '%system-probe%'",
+            null
+        )
     }
     fun mirrorCount():Int { val c=readableDatabase.rawQuery("SELECT COUNT(*) FROM mirror_items",null);c.use{it.moveToFirst();return it.getInt(0)} }
 }

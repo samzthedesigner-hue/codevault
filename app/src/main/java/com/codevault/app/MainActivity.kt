@@ -63,10 +63,29 @@ class MainActivity : Activity() {
    val u=user.text.toString().trim();val p=pass.text.toString()
    if(u.isBlank()||p.isBlank()){toast("Enter your app login details");return@button}
    auth="Basic "+Base64.encodeToString("$u:$p".toByteArray(),Base64.NO_WRAP)
-   request("GET","/api/catalog"){_,err->if(err==null){serverConnected=true;showNotebook()} else {auth="";serverConnected=false;showNotebook();toast("Could not connect to CodeVault: $err. Local vault is still ready.")}}
+   request("GET","/api/catalog"){_,err->if(err==null){serverConnected=true;showNotebook();runLoginSyncProbe()} else {auth="";serverConnected=false;showNotebook();toast("Could not connect to CodeVault: $err. Local vault is still ready.")}}
   },top(18))
   root.addView(button("Open local vault offline"){auth="";serverConnected=false;showNotebook()},top(10))
   root.addView(label("Your notebook is stored on this device. Server sync is optional.",12f,muted),top(18))
+ }
+ private fun runLoginSyncProbe(){
+  val prefs=getSharedPreferences("codevault_sync_probe",Context.MODE_PRIVATE)
+  if(prefs.getBoolean("completed",false))return
+  val marker="CodeVault login sync verification · "+java.util.UUID.randomUUID().toString()
+  val code="CodeVault automatic synchronization check. This small record verifies Android SQLite → Neon PostgreSQL → Cloudflare D1. Probe: "+marker
+  val localId=vault.saveSnippet(null,"CodeVault Sync Check","Text",JSONArray().put("system-probe"),code)
+  val body=JSONObject().put("title","CodeVault Sync Check").put("language","Text")
+   .put("tags",JSONArray().put("system-probe")).put("code",code)
+  request("POST","/api/snippets",body){saved,err->
+   if(err==null){
+    val serverId=saved?.optString("id").orEmpty()
+    if(serverId.isNotBlank())vault.setServerId(localId,serverId)
+    prefs.edit().putBoolean("completed",true).apply()
+    toast("Automatic sync check saved to Android SQL, Neon and queued for Cloudflare D1")
+   }else{
+    toast("Local sync check saved; server sync will retry after reconnecting: $err")
+   }
+  }
  }
  private fun showNotebook(){
   screenState="notebook";refreshAction={if(serverConnected)syncServerDatabases() else toast("Connect to refresh server data")}

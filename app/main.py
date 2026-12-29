@@ -10,7 +10,7 @@ from .pdf_export import compile_batches
 from .config import settings
 from . import db
 
-app=FastAPI(title="CodeVault",version="0.1.0",description="Federated open-source source-code discovery and automatic 50-entry PDF archiver.")
+app=FastAPI(title="CodeVault API",version="0.1.0",description="Android application API.",docs_url=None,redoc_url=None,openapi_url=None)
 JOBS={}
 _sync_task=None
 

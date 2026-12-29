@@ -114,7 +114,8 @@ class MainActivity : Activity() {
   status.text="Syncing Neon PostgreSQL and Cloudflare D1…"
   request("GET","/api/catalog"){data,err->
    if(err!=null){status.text="Sync failed";toast("Server mirror sync failed: $err");return@request}
-   try{
+   Thread {
+    try{
     var saved=0
     val neon=data?.optJSONObject("neon")?:JSONObject()
     val repos=neon.optJSONArray("repositories")?:JSONArray()
@@ -163,9 +164,9 @@ class MainActivity : Activity() {
      val p=events.getJSONObject(i);val title=p.optString("entity_type")+" · "+p.optString("entity_id")
      vault.upsertMirror("d1-event-"+p.optString("event_id"),"Cloudflare D1","sync_event",title,p.optString("operation"),p.optString("payload",p.toString()),p);saved++
     }
-    status.text="$saved records mirrored into this device's SQL database"
-    toast("Server databases mirrored locally")
-   }catch(e:Exception){toast("Mirror data error: ${e.message}")}
+    runOnUiThread{status.text="$saved records mirrored into this device's SQL database";toast("Server databases mirrored locally")}
+    }catch(e:Exception){runOnUiThread{status.text="Mirror sync failed";toast("Mirror data error: ${e.message}")}}
+   }.start()
   }
  }
  private fun showMirror(){

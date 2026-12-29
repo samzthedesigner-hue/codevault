@@ -203,37 +203,68 @@ class MainActivity : Activity() {
   root.addView(label("Search sources",13f,muted,true),top(12));root.addView(toggles,top(4))
   val results=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
   root.addView(results,top(12))
+  var currentPage=1
+  var lastQuery=""
+  var lastLanguage="All"
+  var lastPlatforms=emptyList<String>()
+  val loadMore=button("Load more results"){
+   currentPage++
+   loadPage(false)
+  }
+  loadMore.isEnabled=false
+  fun loadPage(reset:Boolean){
+   if(reset){
+    currentPage=1
+    lastQuery=query.text.toString().trim()
+    lastLanguage=language.text.toString().trim().ifBlank{"All"}
+    lastPlatforms=selected.toList()
+    results.removeAllViews()
+   }
+   loadMore.isEnabled=false
+   results.addView(label(if(currentPage==1)"Searching selected sources…" else "Loading page $currentPage…",13f,muted))
+   val body=JSONObject().put("query",lastQuery).put("language",lastLanguage)
+    .put("limit",20).put("page",currentPage).put("platforms",JSONArray(lastPlatforms))
+   request("POST","/api/search",body){data,err->
+    if(results.childCount>0)results.removeViewAt(results.childCount-1)
+    if(err!=null){
+     results.addView(label("Search failed: "+err,13f,muted))
+     loadMore.isEnabled=currentPage>1
+     return@request
+    }
+    val rows=data?.optJSONArray("results")?:JSONArray()
+    val heading=if(currentPage==1)"${data?.optInt("count",rows.length())?:rows.length()} results on page 1" else "Page $currentPage · ${rows.length()} more results"
+    results.addView(label(heading,12f,blue,true),top(8))
+    for(i in 0 until rows.length()) addSearchResultCard(results,rows.getJSONObject(i))
+    if(rows.length()==0){
+     results.addView(label(if(currentPage==1)"No matching projects found." else "You've reached the end of the available results.",13f,muted),top(8))
+     loadMore.isEnabled=false
+    }else{
+     loadMore.isEnabled=true
+     if(loadMore.parent==null)results.addView(loadMore,top(12))
+    }
+   }
+  }
   root.addView(button("Search all selected sources"){
    val q=query.text.toString().trim()
    if(q.length<2 && language.text.toString().trim().length<2){toast("Enter a project name or a programming language");return@button}
    if(selected.isEmpty()){toast("Select at least one source");return@button}
-   val body=JSONObject().put("query",q).put("language",language.text.toString().trim().ifBlank{"All"}).put("limit",20).put("platforms",JSONArray(selected.toList()))
-   results.removeAllViews();results.addView(label("Searching selected sources…",13f,muted))
-   request("POST","/api/search",body){data,err->
-    results.removeAllViews()
-    if(err!=null){results.addView(label("Search failed: "+err,13f,muted));return@request}
-    val rows=data?.optJSONArray("results")?:JSONArray()
-    results.addView(label(rows.length().toString()+" results · mirrored to Neon; D1 replication queued",12f,blue,true),top(4))
-    for(i in 0 until rows.length()){
-     val item=rows.getJSONObject(i)
-     val card=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(12),dp(12),dp(12));setBackgroundColor(panel)}
-     val name=item.optString("full_name",item.optString("name"))
-     card.addView(label(name,15f,blue,true),match())
-     card.addView(label(item.optString("platform")+" · "+item.optString("kind")+" · "+item.optString("language"),11f,muted),top(4))
-     card.addView(label(item.optString("description").ifBlank{"No description supplied."},12f,white),top(6))
-     val actions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
-     actions.addView(button("Inspect"){android.app.AlertDialog.Builder(this@MainActivity).setTitle(name).setMessage(item.toString(2)).setPositiveButton("Close",null).show()},LinearLayout.LayoutParams(0,dp(44),1f))
-     actions.addView(button("Copy link"){copy(item.optString("url"))},LinearLayout.LayoutParams(0,dp(44),1f))
-     actions.addView(button("Save"){vault.upsertMirror("search-"+item.optString("platform")+"-"+item.optString("id"),"Neon PostgreSQL","search_result",name,item.optString("platform")+" · "+item.optString("language"),item.optString("description")+"\n"+item.optString("url"),item);toast("Search result mirrored into this device SQL database")},LinearLayout.LayoutParams(0,dp(44),1f))
-     card.addView(actions,top(8))
-     if(item.optString("platform")!="software_heritage"){
-      card.addView(button("Browse files and source code"){browseRepositoryFiles(item)},top(6))
-     }
-     results.addView(card,top(10))
-    }
-   }
+   loadPage(true)
   },top(14))
   root.addView(button("Back to notebook"){showNotebook()},top(10))
+ }
+ private fun addSearchResultCard(results:LinearLayout,item:JSONObject){
+  val card=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(12),dp(12),dp(12));setBackgroundColor(panel)}
+  val name=item.optString("full_name",item.optString("name"))
+  card.addView(label(name,15f,blue,true),match())
+  card.addView(label(item.optString("platform")+" · "+item.optString("kind")+" · "+item.optString("language"),11f,muted),top(4))
+  card.addView(label(item.optString("description").ifBlank{"No description supplied."},12f,white),top(6))
+  val actions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+  actions.addView(button("Inspect"){android.app.AlertDialog.Builder(this@MainActivity).setTitle(name).setMessage(item.toString(2)).setPositiveButton("Close",null).show()},LinearLayout.LayoutParams(0,dp(44),1f))
+  actions.addView(button("Copy link"){copy(item.optString("url"))},LinearLayout.LayoutParams(0,dp(44),1f))
+  actions.addView(button("Save"){vault.upsertMirror("search-"+item.optString("platform")+"-"+item.optString("id"),"Neon PostgreSQL","search_result",name,item.optString("platform")+" · "+item.optString("language"),item.optString("description")+"\n"+item.optString("url"),item);toast("Search result mirrored into this device SQL database")},LinearLayout.LayoutParams(0,dp(44),1f))
+  card.addView(actions,top(8))
+  if(item.optString("platform")!="software_heritage")card.addView(button("Browse files and source code"){browseRepositoryFiles(item)},top(6))
+  results.addView(card,top(10))
  }
  private fun browseRepositoryFiles(repo:JSONObject){
   val platform=repo.optString("platform")

@@ -1,12 +1,18 @@
-export interface Env { DB?: D1Database; APP_API_ORIGIN?: string; SYNC_SECRET?: string; }
+export interface Env { DB?: D1Database; APP_API_ORIGIN?: string; APP_ACCESS_USERNAME?: string; APP_ACCESS_PASSWORD?: string; }
 type SyncEvent = { id?: number; entity_type: string; entity_id: string; operation: string; payload: Record<string, unknown> };
 const json=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
+const authorized=(request:Request,env:Env)=>{
+ const header=request.headers.get("authorization")||"";
+ if(!header.startsWith("Basic ")||!env.APP_ACCESS_USERNAME||!env.APP_ACCESS_PASSWORD)return false;
+ try{const decoded=atob(header.slice(6));const split=decoded.indexOf(":");return split>=0&&decoded.slice(0,split)===env.APP_ACCESS_USERNAME&&decoded.slice(split+1)===env.APP_ACCESS_PASSWORD;}catch{return false;}
+};
 export default {
   async fetch(request:Request,env:Env):Promise<Response>{
     const url=new URL(request.url);
     if(request.method==="GET"&&url.pathname==="/health")return json({status:"ok",edge:"cloudflare",database:!!env.DB});
+    if(url.pathname!=="/health"&&!authorized(request,env))return json({detail:"CodeVault login was rejected."},401);
     if(request.method==="POST"&&url.pathname==="/internal/sync"){
-      if(!env.SYNC_SECRET||request.headers.get("authorization")!==`Bearer ${env.SYNC_SECRET}`)return json({error:"unauthorized"},401);
+      
       if(!env.DB)return json({error:"D1 binding is not configured"},503);
       const body=await request.json<{events:SyncEvent[]}>();
       const events=Array.isArray(body.events)?body.events.slice(0,100):[];
@@ -17,6 +23,7 @@ export default {
           const p=e.payload;
           statements.push(env.DB.prepare("INSERT INTO repository_projection(id,platform,full_name,name,description,html_url,primary_language,stars,updated_at) VALUES(?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(id) DO UPDATE SET description=excluded.description,html_url=excluded.html_url,primary_language=excluded.primary_language,stars=excluded.stars,updated_at=CURRENT_TIMESTAMP").bind(String(p.id??e.entity_id),String(p.platform??""),String(p.full_name??""),String(p.name??""),String(p.description??""),String(p.html_url??""),String(p.primary_language??"Unknown"),Number(p.stars??0)));
         }
+        if(e.entity_type==="code_snippet"&&e.operation==="delete"){ statements.push(env.DB.prepare("DELETE FROM code_snippet_projection WHERE id=?").bind(String(e.entity_id))); }
         if(e.entity_type==="code_snippet"&&e.operation==="upsert"){
           const p=e.payload;
           statements.push(env.DB.prepare("INSERT INTO code_snippet_projection(id,title,language,tags,code,updated_at) VALUES(?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(id) DO UPDATE SET title=excluded.title,language=excluded.language,tags=excluded.tags,code=excluded.code,updated_at=CURRENT_TIMESTAMP").bind(String(p.id??e.entity_id),String(p.title??"Saved code"),String(p.language??"Other"),JSON.stringify(p.tags??[]),String(p.code??"")));

@@ -9,6 +9,7 @@ async def connect():
         async with _pool.acquire() as conn:
             await conn.execute("ALTER TABLE export_jobs ADD COLUMN IF NOT EXISTS archive_bytes BYTEA")
             await conn.execute("ALTER TABLE export_jobs ADD COLUMN IF NOT EXISTS warnings JSONB NOT NULL DEFAULT '[]'::jsonb")
+            await conn.execute("ALTER TABLE source_files ADD COLUMN IF NOT EXISTS content_text TEXT")
             await conn.execute("""
                 CREATE TABLE IF NOT EXISTS code_snippets (
                     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -109,10 +110,10 @@ async def save_export_entries(job_id,entries,pdfs,batch_size=50):
         for item in entries:
             repo=await conn.fetchval("SELECT id FROM repositories WHERE platform=$1 AND full_name=$2",item["platform"],item["repository"])
             await conn.execute("""
-                INSERT INTO source_files(repository_id,platform,repository_name,path,filename,language,extension,size_bytes,sha,raw_url,source_url,record_kind,content_preview)
-                VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
-                ON CONFLICT(platform,repository_name,path,record_kind) DO UPDATE SET size_bytes=EXCLUDED.size_bytes,sha=EXCLUDED.sha,source_url=EXCLUDED.source_url
-            """,repo,item["platform"],item["repository"],item["path"],item["path"].split("/")[-1],item["language"],PurePosixPath(item["path"]).suffix,item.get("size",0),item.get("sha"),item.get("raw_url"),item.get("source_url"),item.get("record_kind","file"),item.get("content","")[:1000])
+                INSERT INTO source_files(repository_id,platform,repository_name,path,filename,language,extension,size_bytes,sha,raw_url,source_url,record_kind,content_preview,content_text)
+                VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+                ON CONFLICT(platform,repository_name,path,record_kind) DO UPDATE SET size_bytes=EXCLUDED.size_bytes,sha=EXCLUDED.sha,source_url=EXCLUDED.source_url,content_preview=EXCLUDED.content_preview,content_text=EXCLUDED.content_text
+            """,repo,item["platform"],item["repository"],item["path"],item["path"].split("/")[-1],item["language"],PurePosixPath(item["path"]).suffix,item.get("size",0),item.get("sha"),item.get("raw_url"),item.get("source_url"),item.get("record_kind","file"),item.get("content","")[:1000],item.get("content",""))
         for index,path in enumerate(pdfs,1):
             await conn.execute("INSERT INTO export_files(job_id,batch_number,entry_start,entry_end,file_name,file_size) VALUES($1::uuid,$2,$3,$4,$5,$6)",job_id,index,(index-1)*batch_size+1,min(index*batch_size,len(entries)),os.path.basename(path),os.path.getsize(path))
 
@@ -181,7 +182,7 @@ async def list_catalog(query=""):
         """,q)
         files=await conn.fetch("""
             SELECT id::text,platform,repository_name,path,filename,language,extension,size_bytes,sha,
-                   raw_url,source_url,record_kind,content_preview,discovered_at
+                   raw_url,source_url,record_kind,content_preview,content_text,discovered_at
             FROM source_files
             WHERE $1='' OR repository_name ILIKE '%'||$1||'%' OR path ILIKE '%'||$1||'%'
                OR language ILIKE '%'||$1||'%'

@@ -28,9 +28,9 @@ export default {
     if(request.method==="GET"&&url.pathname==="/api/edge/mirror"){
       if(!env.DB)return json({error:"D1 binding is not configured"},503);
       const q=(url.searchParams.get("q")||"").slice(0,120);
-      const repositories=await env.DB.prepare("SELECT * FROM repository_projection WHERE (?='' OR full_name LIKE '%'||?||'%' OR description LIKE '%'||?||'%') ORDER BY updated_at DESC LIMIT 500").bind(q,q,q).all();
-      const events=await env.DB.prepare("SELECT * FROM sync_events WHERE (?='' OR entity_type LIKE '%'||?||'%' OR entity_id LIKE '%'||?||'%' OR payload LIKE '%'||?||'%') ORDER BY created_at DESC LIMIT 500").bind(q,q,q,q).all();
-      const code_snippets=await env.DB.prepare("SELECT * FROM code_snippet_projection WHERE (?='' OR title LIKE '%'||?||'%' OR language LIKE '%'||?||'%' OR code LIKE '%'||?||'%') ORDER BY updated_at DESC LIMIT 500").bind(q,q,q,q).all();
+      const repositories=await env.DB.prepare("SELECT * FROM repository_projection WHERE (?='' OR full_name LIKE '%'||?||'%' OR description LIKE '%'||?||'%') ORDER BY updated_at DESC LIMIT 100").bind(q,q,q).all();
+      const events=await env.DB.prepare("SELECT event_id,entity_type,entity_id,operation,substr(payload,1,500) AS payload_preview,created_at FROM sync_events WHERE (?='' OR entity_type LIKE '%'||?||'%' OR entity_id LIKE '%'||?||'%' OR payload LIKE '%'||?||'%') ORDER BY created_at DESC LIMIT 100").bind(q,q,q,q).all();
+      const code_snippets=await env.DB.prepare("SELECT id,title,language,tags,substr(code,1,1200) AS code, length(code) AS code_size, length(code)>1200 AS code_truncated, updated_at FROM code_snippet_projection WHERE (?='' OR title LIKE '%'||?||'%' OR language LIKE '%'||?||'%' OR code LIKE '%'||?||'%') ORDER BY updated_at DESC LIMIT 100").bind(q,q,q,q).all();
       return json({repositories:repositories.results,sync_events:events.results,code_snippets:code_snippets.results});
     }
     if(request.method==="GET"&&url.pathname==="/api/edge/repositories"){

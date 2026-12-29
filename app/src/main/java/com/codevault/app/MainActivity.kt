@@ -38,6 +38,10 @@ class MainActivity : Activity() {
  private lateinit var status:TextView
  private val exportRequest=4101
  private val importRequest=4102
+ private var screenState="login"
+ private var refreshAction:(()->Unit)?=null
+ private var gestureStartX=0f
+ private var gestureStartY=0f
 
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);vault=VaultDatabase(this);window.statusBarColor=navy;window.navigationBarColor=navy;showLogin()}
 
@@ -47,6 +51,7 @@ class MainActivity : Activity() {
   scroll.addView(root);setContentView(scroll);return root
  }
  private fun showLogin(){
+  screenState="login";refreshAction=null
   layout()
   root.addView(logoView(),LinearLayout.LayoutParams(dp(76),dp(76)).apply{gravity=Gravity.CENTER;bottomMargin=dp(12)})
   root.addView(label("CODEVAULT",28f,blue,true),match())
@@ -64,6 +69,7 @@ class MainActivity : Activity() {
   root.addView(label("Your notebook is stored on this device. Server sync is optional.",12f,muted),top(18))
  }
  private fun showNotebook(){
+  screenState="notebook";refreshAction={if(serverConnected)syncServerDatabases() else toast("Connect to refresh server data")}
   layout()
   root.addView(logoView(),LinearLayout.LayoutParams(dp(64),dp(64)).apply{gravity=Gravity.CENTER;bottomMargin=dp(8)})
   root.addView(label("CODEVAULT",26f,white,true),match())
@@ -187,6 +193,7 @@ class MainActivity : Activity() {
  }
 
  private fun showSearch(){
+  screenState="search";refreshAction=null
   layout()
   root.addView(label("PUBLIC CODE SEARCH",22f,white,true),match())
   root.addView(label("Search by application, repository, or programming language (Python, Java, Kotlin, JavaScript, C++, Rust…). Browse matching projects, open their file trees, and inspect individual source files inside CodeVault. Files are fetched only when opened.",12f,muted),top(6))
@@ -247,6 +254,7 @@ class MainActivity : Activity() {
     }
    }
   }
+  refreshAction={loadPage(true)}
   root.addView(button("Search all selected sources"){
    val q=query.text.toString().trim()
    if(q.length<2 && language.text.toString().trim().length<2){toast("Enter a project name or a programming language");return@button}
@@ -270,6 +278,7 @@ class MainActivity : Activity() {
   results.addView(card,top(10))
  }
  private fun browseRepositoryFiles(repo:JSONObject){
+  screenState="repository_files";refreshAction={browseRepositoryFiles(repo)}
   val platform=repo.optString("platform")
   val fullName=repo.optString("full_name")
   val payload=JSONObject().put("platform",platform).put("full_name",fullName)
@@ -411,6 +420,34 @@ class MainActivity : Activity() {
     loadSnippets();toast("$count snippets imported into local SQL")
    }
   }catch(e:Exception){toast("Notebook file error: ${e.message}")}
+ }
+ private fun goBack(){
+  when(screenState){
+   "search"->showNotebook()
+   "repository_files"->showSearch()
+   "notebook"->toast("You're already at the CodeVault home screen")
+   else->showNotebook()
+  }
+ }
+ override fun onBackPressed(){goBack()}
+ override fun dispatchTouchEvent(ev:android.view.MotionEvent):Boolean{
+  when(ev.actionMasked){
+   android.view.MotionEvent.ACTION_DOWN->{gestureStartX=ev.rawX;gestureStartY=ev.rawY}
+   android.view.MotionEvent.ACTION_UP->{
+    val dx=ev.rawX-gestureStartX;val dy=ev.rawY-gestureStartY
+    val edge=dp(28)
+    if(kotlin.math.abs(dx)>dp(110)&&kotlin.math.abs(dx)>kotlin.math.abs(dy)*1.25f&&
+       (gestureStartX<edge||gestureStartX>resources.displayMetrics.widthPixels-edge)){
+      goBack();return true
+    }
+    val scroll=root.parent as? ScrollView
+    if(dy>dp(130)&&dy>kotlin.math.abs(dx)*1.35f&&scroll?.scrollY==0){
+      val action=refreshAction
+      if(action!=null){action();return true}
+    }
+   }
+  }
+  return super.dispatchTouchEvent(ev)
  }
  private fun request(method:String,path:String,body:JSONObject?=null,done:(JSONObject?,String?)->Unit){
   executor.execute{

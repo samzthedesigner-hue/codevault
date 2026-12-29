@@ -7,3 +7,21 @@ def test_compiler_splits_into_batches_of_fifty(tmp_path):
     assert len(paths)==3
     assert [Path(p).name for p in paths]==["CodeVault_Source_Archive_001.pdf","CodeVault_Source_Archive_002.pdf","CodeVault_Source_Archive_003.pdf"]
     assert all(Path(p).stat().st_size>0 for p in paths)
+
+
+def test_notebook_export_extracts_code_cells_only():
+    import json
+    from app.mirror import extract_notebook_source
+    notebook={
+        "metadata":{"kernelspec":{"language":"python"}},
+        "cells":[
+            {"cell_type":"markdown","source":["This is explanatory text."]},
+            {"cell_type":"code","source":["print('hello')\\n","value = 42"]},
+            {"cell_type":"code","source":"result = value * 2"}
+        ]
+    }
+    language,source=extract_notebook_source(json.dumps(notebook).encode("utf-8"))
+    assert language=="Python"
+    assert "print('hello')" in source
+    assert "result = value * 2" in source
+    assert "explanatory text" not in source

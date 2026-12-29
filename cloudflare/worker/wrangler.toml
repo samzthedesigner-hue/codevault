@@ -1,0 +1,15 @@
+name = "codevault-edge"
+main = "src/index.ts"
+compatibility_date = "2026-12-29"
+
+# Owner configuration required before deployment:
+# Create D1 with: npx wrangler d1 create codevault-edge
+# Paste the returned database_id below and uncomment the binding.
+#
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "codevault-edge"
+# database_id = "YOUR_D1_DATABASE_ID"
+#
+# [vars]
+# APP_API_ORIGIN = "https://YOUR-RENDER-SERVICE.onrender.com"

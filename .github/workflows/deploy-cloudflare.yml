@@ -21,8 +21,26 @@ jobs:
         env:
           D1_DATABASE_ID: ${{ secrets.D1_DATABASE_ID || secrets.CLOUDFLARE_D1_DATABASE_ID }}
           D1_DATABASE_NAME: ${{ vars.D1_DATABASE_NAME }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          if [ -z "$D1_DATABASE_ID" ]; then echo "Missing D1_DATABASE_ID (or CLOUDFLARE_D1_DATABASE_ID) repository secret. Create/select the Cloudflare D1 database and add its ID."; exit 1; fi
+          if [ -z "$D1_DATABASE_ID" ]; then
+            if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+              echo "D1 id not supplied and Cloudflare API token/account id unavailable for discovery."
+              exit 1
+            fi
+            DB_NAME="${D1_DATABASE_NAME:-codevault-edge}"
+            echo "Discovering existing D1 database named $DB_NAME from Cloudflare account."
+            D1_DATABASE_ID="$(curl --fail-with-body --silent --show-error \
+              -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database" |
+              jq -r --arg name "$DB_NAME" '.result[] | select(.name==$name) | .uuid' | head -n1)"
+            if [ -z "$D1_DATABASE_ID" ]; then
+              echo "No D1 database named $DB_NAME exists. Create it in Cloudflare or set D1_DATABASE_ID repository secret."
+              exit 1
+            fi
+            echo "Discovered existing D1 database id."
+          fi
           cat > wrangler.toml <<EOF
           name = "codevault-edge"
           main = "src/index.ts"

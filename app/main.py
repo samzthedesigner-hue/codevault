@@ -219,3 +219,31 @@ async def remove_snippet(snippet_id:str):
     except HTTPException: raise
     except Exception as exc:
         raise HTTPException(400,f"Could not delete snippet: {type(exc).__name__}")
+
+
+@app.get("/api/catalog")
+async def catalog_mirror(q:str=""):
+    """Read-only mirror feed from Neon plus the Cloudflare D1 projection."""
+    if not db.pool():
+        raise HTTPException(503,"Neon database is not connected.")
+    try:
+        neon=await db.list_catalog(q[:120])
+    except Exception as exc:
+        raise HTTPException(503,f"Neon catalog unavailable: {type(exc).__name__}")
+    edge={"repositories":[],"available":False}
+    if settings.d1_worker_url:
+        try:
+            async with httpx.AsyncClient(timeout=12) as client:
+                response=await client.get(settings.d1_worker_url.rstrip("/")+"/api/edge/repositories",
+                                           params={"q":q[:120]})
+                response.raise_for_status()
+                payload=response.json()
+                edge={"repositories":payload.get("results",[]),"available":True}
+        except Exception:
+            edge={"repositories":[],"available":False}
+    return {
+        "neon":neon,
+        "cloudflare_d1":edge,
+        "databases":{"app":"local SQLite on this Android device","server_primary":"Neon PostgreSQL",
+                     "server_edge":"Cloudflare D1"}
+    }

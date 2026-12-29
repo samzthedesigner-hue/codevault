@@ -51,7 +51,7 @@ class VaultDatabase(context: Context) : SQLiteOpenHelper(context, "codevault_loc
         writableDatabase.insertWithOnConflict("mirror_items",null,v,SQLiteDatabase.CONFLICT_REPLACE)
     }
     fun mirrorItems(query:String=""): List<JSONObject> {
-        val c=readableDatabase.rawQuery("SELECT id,source_db,kind,title,subtitle,content,payload FROM mirror_items WHERE title LIKE ? OR subtitle LIKE ? OR content LIKE ? OR payload LIKE ? ORDER BY synced_at DESC",
+        val c=readableDatabase.rawQuery("SELECT id,source_db,kind,title,subtitle,content,payload FROM mirror_items WHERE kind IN ('source_file','code_snippet') AND (title LIKE ? OR subtitle LIKE ? OR content LIKE ? OR payload LIKE ?) ORDER BY synced_at DESC",
             arrayOf("%$query%","%$query%","%$query%","%$query%"))
         val out=mutableListOf<JSONObject>()
         c.use { while(it.moveToNext()) out.add(JSONObject().put("id",it.getString(0)).put("source_db",it.getString(1)).put("kind",it.getString(2)).put("title",it.getString(3)).put("subtitle",it.getString(4)).put("content",it.getString(5)).put("payload",JSONObject(it.getString(6)))) }

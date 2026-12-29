@@ -96,9 +96,19 @@ async def list_repository_files(repo):
             return [{"path":x["path"],"size":x.get("size",0),"sha":x.get("sha"),"raw_url":f"https://codeberg.org/{full}/raw/branch/{branch}/{quote(x['path'],safe='/')}","source_url":f"https://codeberg.org/{full}/src/branch/{branch}/{x['path']}"} for x in r.json().get("tree",[]) if x.get("type")=="blob"]
         if platform=="huggingface":
             kind=repo.get("kind","dataset"); prefix="datasets/" if kind=="dataset" else ""
-            r=await c.get(f"https://huggingface.co/api/{prefix}{full}/tree/{branch}",params={"recursive":"true","expand":"true"})
-            r.raise_for_status()
-            return [{"path":x["path"],"size":x.get("size",0),"sha":x.get("oid"),"raw_url":f"https://huggingface.co/{prefix}{full}/resolve/{branch}/{quote(x['path'],safe='/')}","source_url":f"https://huggingface.co/{prefix}{full}/blob/{branch}/{x['path']}"} for x in r.json() if x.get("type")=="file"]
+            next_url=f"https://huggingface.co/api/{prefix}{full}/tree/{quote(branch,safe='')}"
+            params={"recursive":"true","expand":"true","limit":1000}
+            files=[]; pages=0
+            while next_url and pages<100:
+                r=await c.get(next_url,params=params)
+                r.raise_for_status()
+                batch=r.json()
+                if not isinstance(batch,list): break
+                files.extend(batch)
+                next_url=r.links.get("next",{}).get("url")
+                params=None
+                pages+=1
+            return [{"path":x["path"],"size":x.get("size",0),"sha":x.get("oid"),"raw_url":f"https://huggingface.co/{prefix}{full}/resolve/{quote(branch,safe='')}/{quote(x['path'],safe='/')}","source_url":f"https://huggingface.co/{prefix}{full}/blob/{quote(branch,safe='')}/{quote(x['path'],safe='/')}"} for x in files if x.get("type")=="file"]
     raise ValueError(f"File listing is not implemented for {platform}")
 
 async def download_source_files(repo):

@@ -25,6 +25,7 @@ class MainActivity : Activity() {
  private val executor=Executors.newSingleThreadExecutor()
  private lateinit var vault:VaultDatabase
  private var auth=""
+ private var serverConnected=false
  private var editingId:String?=null
  private lateinit var root:LinearLayout
  private lateinit var list:LinearLayout
@@ -54,16 +55,17 @@ class MainActivity : Activity() {
    val u=user.text.toString().trim();val p=pass.text.toString()
    if(u.isBlank()||p.isBlank()){toast("Enter your app login details");return@button}
    auth="Basic "+Base64.encodeToString("$u:$p".toByteArray(),Base64.NO_WRAP)
-   request("GET","/api/catalog"){_,err->if(err==null)showNotebook() else {auth="";toast("Connection failed: $err")}}
+   request("GET","/api/catalog"){_,err->if(err==null){serverConnected=true;showNotebook()} else {auth="";serverConnected=false;showNotebook();toast("Server unavailable. Local vault is still ready: $err")}}
   },top(18))
-  root.addView(label("Your snippets are stored in your private database.",12f,muted),top(18))
+  root.addView(button("Open local vault offline"){auth="";serverConnected=false;showNotebook()},top(10))
+  root.addView(label("Your notebook is stored on this device. Server sync is optional.",12f,muted),top(18))
  }
  private fun showNotebook(){
   layout()
   root.addView(logoView(),LinearLayout.LayoutParams(dp(64),dp(64)).apply{gravity=Gravity.CENTER;bottomMargin=dp(8)})
   root.addView(label("CODEVAULT",26f,white,true),match())
   root.addView(label("YOUR PERSONAL CODE NOTEBOOK",11f,blue,true),top(4))
-  status=label("Connected · Database synced",12f,muted);root.addView(status,top(12))
+  status=label(if(serverConnected)"Server connected · Local SQL vault ready" else "Offline · Local SQL vault ready",12f,muted);root.addView(status,top(12))
   root.addView(label("Save a snippet",18f,white,true),top(24))
   titleInput=input("Snippet name");languageInput=input("Language (Kotlin, Python, SQL…)");tagsInput=input("Tags, separated by commas")
   codeInput=input("Paste your code here").apply{minLines=7;gravity=Gravity.TOP or Gravity.START;inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS}
@@ -80,7 +82,7 @@ class MainActivity : Activity() {
    override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){loadSnippets(searchInput.text.toString())}
    override fun afterTextChanged(s:android.text.Editable?){}
   })
-  root.addView(button("Log out"){auth="";showLogin()},top(22));loadSnippets()
+  root.addView(button("Log out"){auth="";serverConnected=false;showLogin()},top(22));loadSnippets()
  }
  private fun saveSnippet(){
   val title=titleInput.text.toString().trim();val code=codeInput.text.toString()
@@ -95,9 +97,10 @@ class MainActivity : Activity() {
   val snippets=vault.snippets(query)
   if(snippets.isEmpty()){list.addView(label("No local snippets yet. Paste code above and save it.",14f,muted));return}
   for(item in snippets)list.addView(snippetCard(item),top(10))
-  status.text="${snippets.size()} local snippets · ${vault.mirrorCount()} mirrored records"
+  status.text="${snippets.size} local snippets · ${vault.mirrorCount()} mirrored records"
  }
  private fun syncServerDatabases(){
+  if(!serverConnected){toast("Connect to the server before syncing");return}
   status.text="Syncing Neon PostgreSQL and Cloudflare D1…"
   request("GET","/api/catalog"){data,err->
    if(err!=null){status.text="Sync failed";toast("Server mirror sync failed: $err");return@request}

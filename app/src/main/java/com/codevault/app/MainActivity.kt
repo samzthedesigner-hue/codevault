@@ -323,8 +323,8 @@ class MainActivity : FragmentActivity() {
   screenState="search";refreshAction=null
   layout()
   root.addView(label("PUBLIC CODE SEARCH",22f,white,true),match())
-  root.addView(label("Search by application, repository, or programming language (Python, Java, Kotlin, JavaScript, C++, Rust…). Browse matching projects, open their file trees, and inspect individual source files inside CodeVault. Files are fetched only when opened.",12f,muted),top(6))
-  val query=input("Search repositories, libraries, datasets or models")
+  root.addView(label("Find repositories by name or programming language, then open and read their actual source files directly inside CodeVault. No website hand-off, project-description cards, or copy-link actions.",12f,muted),top(6))
+  val query=input("Search source-code repositories or programming languages")
   val language=input("Language filter (optional, e.g. Python)")
   root.addView(query,top(14));root.addView(language,top(8))
   val platforms=listOf("github","gitlab","huggingface","codeberg","software_heritage")
@@ -396,16 +396,14 @@ class MainActivity : FragmentActivity() {
   val name=item.optString("full_name",item.optString("name"))
   card.addView(label(name,15f,blue,true),match())
   card.addView(label(item.optString("platform")+" · "+item.optString("kind")+" · "+item.optString("language"),11f,muted),top(4))
-  card.addView(label("Repository description · not source code",10f,blue,true),top(6))
-  card.addView(label(item.optString("description").ifBlank{"No repository description supplied."},12f,white),top(3))
+  card.addView(label("Repository match · source files are opened inside CodeVault",11f,muted),top(6))
+  if(item.optString("platform")!="software_heritage"){
+   card.addView(button("VIEW SOURCE CODE"){browseRepositoryFiles(item)},top(10))
+  }else{
+   card.addView(label("This source index does not expose an in-app file browser yet.",11f,muted),top(8))
+  }
   val selectionKey=item.optString("platform")+":"+item.optString("full_name")
-  card.addView(CheckBox(this).apply{text="Include in PDF archive";setTextColor(muted);buttonTintList=android.content.res.ColorStateList.valueOf(blue);isChecked=selectedRepositories.containsKey(selectionKey);setOnCheckedChangeListener{_,checked->if(checked)selectedRepositories[selectionKey]=JSONObject(item.toString()) else selectedRepositories.remove(selectionKey)}},top(4))
-  val actions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
-  actions.addView(button("Inspect"){android.app.AlertDialog.Builder(this@MainActivity).setTitle(name).setMessage(item.toString(2)).setPositiveButton("Close",null).show()},LinearLayout.LayoutParams(0,dp(44),1f))
-  actions.addView(button("Copy link"){copy(item.optString("url"))},LinearLayout.LayoutParams(0,dp(44),1f))
-  actions.addView(button("Bookmark"){vault.upsertMirror("search-"+item.optString("platform")+"-"+item.optString("id"),"Neon PostgreSQL","repository_bookmark",name,item.optString("platform")+" · "+item.optString("language"),item.optString("description")+"\n"+item.optString("url"),item);toast("Repository bookmarked locally; browse files to save actual source code")},LinearLayout.LayoutParams(0,dp(44),1f))
-  card.addView(actions,top(8))
-  if(item.optString("platform")!="software_heritage")card.addView(button("Browse files and source code"){browseRepositoryFiles(item)},top(6))
+  card.addView(CheckBox(this).apply{text="Include source files in PDF archive";setTextColor(muted);buttonTintList=android.content.res.ColorStateList.valueOf(blue);isChecked=selectedRepositories.containsKey(selectionKey);setOnCheckedChangeListener{_,checked->if(checked)selectedRepositories[selectionKey]=JSONObject(item.toString()) else selectedRepositories.remove(selectionKey)}},top(6))
   results.addView(card,top(10))
  }
  private fun createPdfArchive(){

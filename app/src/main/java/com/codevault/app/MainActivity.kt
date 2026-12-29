@@ -482,31 +482,42 @@ class MainActivity : FragmentActivity() {
  }
  private fun browseRepositoryFiles(repo:JSONObject){
   screenState="repository_files";refreshAction={browseRepositoryFiles(repo)}
-  val platform=repo.optString("platform")
-  val fullName=repo.optString("full_name")
-  val payload=JSONObject().put("platform",platform).put("full_name",fullName)
-   .put("branch",repo.optString("default_branch","main")).put("kind",repo.optString("kind","repository"))
+  val payload=JSONObject().put("platform",repo.optString("platform"))
+   .put("full_name",repo.optString("full_name")).put("branch",repo.optString("default_branch","main"))
+   .put("kind",repo.optString("kind","repository"))
   layout()
-  root.addView(label(fullName,20f,white,true),match())
-  root.addView(label("Source files · metadata first, content loaded only when opened",12f,muted),top(6))
+  root.addView(label(repo.optString("full_name"),20f,white,true),match())
+  root.addView(label("Actual files · descriptions and promotional README text are kept separate from source code",12f,muted),top(6))
+  val filters=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
   val files=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
-  root.addView(files,top(12))
+  root.addView(filters,top(10));root.addView(files,top(10))
   root.addView(button("Back to search"){showSearch()},top(12))
+  var allRows=JSONArray()
+  var category="source"
+  fun render(){
+   files.removeAllViews()
+   val visible=(0 until allRows.length()).map{allRows.getJSONObject(it)}.filter{category=="all"||it.optString("category","other")==category}
+   val count=visible.size
+   files.addView(label("$count ${if(category=="source")"source code files" else "$category files"} · content loads only when opened",12f,blue,true))
+   if(count==0){files.addView(label(if(category=="source")"No source code files were found. Try Configuration, Documentation, Assets or All files." else "No files in this category.",13f,muted),top(8));return}
+   visible.forEach{file->
+    val card=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(10),dp(10),dp(10),dp(10));setBackgroundColor(panel)}
+    card.addView(label(file.optString("path"),13f,white,true),match())
+    card.addView(label(file.optString("category").uppercase()+" · "+file.optString("language")+" · "+file.optLong("size")+" bytes",10f,muted),top(3))
+    card.addView(button(if(file.optString("category")=="source")"Open source code" else "Open file"){openRepositoryFile(repo,file)},top(6))
+    files.addView(card,top(8))
+   }
+  }
+  listOf("source" to "Source code","configuration" to "Config","documentation" to "Docs","assets" to "Assets","other" to "Other","all" to "All files").forEach{(key,titleText)->
+   filters.addView(button(titleText){category=key;render()},LinearLayout.LayoutParams(0,dp(44),1f))
+  }
   files.addView(label("Loading repository file tree…",13f,muted))
   request("POST","/api/repository/files",payload){data,err->
    files.removeAllViews()
    if(err!=null){files.addView(label("Could not list files: $err",13f,muted));return@request}
-   val rows=data?.optJSONArray("files")?:JSONArray()
-   files.addView(label("${data?.optInt("count",rows.length())?:rows.length()} source files found"+if(data?.optBoolean("truncated")==true)" · showing first 1,000" else "",12f,blue,true))
-   if(rows.length()==0)files.addView(label("No supported source files were found in this repository.",13f,muted),top(8))
-   for(i in 0 until rows.length()){
-    val file=rows.getJSONObject(i)
-    val card=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(10),dp(10),dp(10),dp(10));setBackgroundColor(panel)}
-    card.addView(label(file.optString("path"),13f,white,true),match())
-    card.addView(label(file.optString("language")+" · "+file.optLong("size")+" bytes",10f,muted),top(3))
-    card.addView(button("Open source code"){openRepositoryFile(repo,file)},top(6))
-    files.addView(card,top(8))
-   }
+   allRows=data?.optJSONArray("files")?:JSONArray()
+   render()
+   if(data?.optBoolean("truncated")==true)files.addView(label("Showing the first 1,000 files returned by the source host.",11f,muted),top(8))
   }
  }
  private fun openRepositoryFile(repo:JSONObject,file:JSONObject){

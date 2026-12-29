@@ -57,5 +57,9 @@ class VaultDatabase(context: Context) : SQLiteOpenHelper(context, "codevault_loc
         c.use { while(it.moveToNext()) out.add(JSONObject().put("id",it.getString(0)).put("source_db",it.getString(1)).put("kind",it.getString(2)).put("title",it.getString(3)).put("subtitle",it.getString(4)).put("content",it.getString(5)).put("payload",JSONObject(it.getString(6)))) }
         return out
     }
+    fun purgeDiagnosticMirrorItems() {
+        writableDatabase.delete("mirror_items", "kind IN ('sync_event','sync_outbox') OR title LIKE '[CodeVault Sync Probe]%' OR content LIKE 'Three-database read/write probe:%' OR payload LIKE '%system-probe%'", null)
+        writableDatabase.execSQL("UPDATE mirror_items SET kind='repository_bookmark' WHERE kind='search_result'")
+    }
     fun mirrorCount():Int { val c=readableDatabase.rawQuery("SELECT COUNT(*) FROM mirror_items",null);c.use{it.moveToFirst();return it.getInt(0)} }
 }

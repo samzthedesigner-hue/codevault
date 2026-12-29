@@ -46,7 +46,14 @@ async def get_snippet(snippet_id):
     async with _pool.acquire() as conn:
         row=await conn.fetchrow("SELECT id::text,title,language,tags,code,created_at,updated_at FROM code_snippets WHERE id=$1::uuid",snippet_id)
     if not row: return None
-    return dict(row) | {"created_at":row["created_at"].isoformat(),"updated_at":row["updated_at"].isoformat()}
+    result=dict(row) | {"created_at":row["created_at"].isoformat(),"updated_at":row["updated_at"].isoformat()}
+    import json
+    async with _pool.acquire() as conn:
+        await conn.execute(
+            "INSERT INTO sync_outbox(entity_type,entity_id,operation,payload) VALUES('code_snippet',$1,'upsert',$2::jsonb)",
+            str(result["id"]), json.dumps(result)
+        )
+    return result
 
 async def save_snippet(title,language,tags,code,snippet_id=None):
     if not _pool: raise RuntimeError("Database is not connected")

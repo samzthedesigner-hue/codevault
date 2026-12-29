@@ -19,9 +19,10 @@ jobs:
       - name: Configure Wrangler
         working-directory: cloudflare/worker
         env:
-          D1_DATABASE_ID: ${{ secrets.D1_DATABASE_ID }}
+          D1_DATABASE_ID: ${{ secrets.D1_DATABASE_ID || secrets.CLOUDFLARE_D1_DATABASE_ID }}
           D1_DATABASE_NAME: ${{ vars.D1_DATABASE_NAME }}
         run: |
+          if [ -z "$D1_DATABASE_ID" ]; then echo "Missing D1_DATABASE_ID (or CLOUDFLARE_D1_DATABASE_ID) repository secret. Create/select the Cloudflare D1 database and add its ID."; exit 1; fi
           cat > wrangler.toml <<EOF
           name = "codevault-edge"
           main = "src/index.ts"
@@ -36,7 +37,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          D1_DATABASE_ID: ${{ secrets.D1_DATABASE_ID }}
+          D1_DATABASE_ID: ${{ secrets.D1_DATABASE_ID || secrets.CLOUDFLARE_D1_DATABASE_ID }}
         run: |
           npx --yes wrangler@4 d1 execute "$D1_DATABASE_ID" --remote --file schema.sql
       - name: Configure optional D1 sync secret

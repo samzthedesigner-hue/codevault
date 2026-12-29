@@ -223,7 +223,7 @@ async def list_catalog(query="", limit=100):
         """,q,limit)
         app_meta=await conn.fetch("SELECT key,value,updated_at FROM app_meta WHERE $1='' OR key ILIKE '%'||$1||'%' ORDER BY updated_at DESC LIMIT 100",q)
         code_snippets=await conn.fetch("""
-            SELECT id::text,title,language,tags,code,created_at,updated_at
+            SELECT id::text,title,language,tags,LEFT(code,1200) AS code,length(code) AS code_size,(length(code)>1200) AS code_truncated,created_at,updated_at
             FROM code_snippets WHERE $1='' OR title ILIKE '%'||$1||'%' OR language ILIKE '%'||$1||'%'
                OR code ILIKE '%'||$1||'%'
             ORDER BY updated_at DESC LIMIT $2
@@ -232,8 +232,8 @@ async def list_catalog(query="", limit=100):
             SELECT id::text,entity_type,entity_id,operation,LEFT(payload::text,500) AS payload_preview,created_at,delivered_at,attempts,last_error
             FROM sync_outbox WHERE $1='' OR entity_type ILIKE '%'||$1||'%' OR entity_id ILIKE '%'||$1||'%'
                OR operation ILIKE '%'||$1||'%' OR payload::text ILIKE '%'||$1||'%'
-            ORDER BY created_at DESC LIMIT 500
-        """,q)
+            ORDER BY created_at DESC LIMIT $2
+        """,q,limit)
     def serialize(rows):
         output=[]
         for row in rows:

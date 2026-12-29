@@ -1,4 +1,4 @@
-import os, tempfile, zipfile, shutil, uuid
+import os, tempfile, zipfile, shutil, uuid, asyncio\nimport httpx
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, BackgroundTasks
 from fastapi.responses import HTMLResponse, FileResponse
@@ -6,7 +6,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from .providers import search_all
 from .mirror import download_source_files
-from .pdf_export import compile_batches
+from .pdf_export import compile_batches\nfrom .config import settings
 from . import db
 
 app=FastAPI(title="CodeVault",version="0.1.0",description="Federated open-source source-code discovery and automatic 50-entry PDF archiver.")
@@ -34,7 +34,7 @@ async def startup():
 async def shutdown():
     await db.close()
 
-@app.get("/",response_class=HTMLResponse)
+\nasync def _sync_outbox_loop():\n    async with httpx.AsyncClient(timeout=15) as client:\n        while True:\n            try:\n                events=await db.pending_outbox(100)\n                if events:\n                    ids=[e["id"] for e in events]\n                    payload=[{k:v for k,v in e.items() if k!="id"}|{"id":e["id"]} for e in events]\n                    response=await client.post(settings.d1_worker_url.rstrip("/")+"/internal/sync",json={"events":payload},headers={"Authorization":"Bearer "+settings.sync_secret})\n                    response.raise_for_status()\n                    await db.mark_outbox_delivered(ids)\n            except asyncio.CancelledError: raise\n            except Exception as exc:\n                try:\n                    if "ids" in locals(): await db.mark_outbox_failed(ids,type(exc).__name__)\n                except Exception: pass\n            await asyncio.sleep(15)\n\n@app.get("/",response_class=HTMLResponse)
 async def home():
     return Path("app/static/index.html").read_text(encoding="utf-8")
 

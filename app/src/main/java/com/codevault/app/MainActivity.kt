@@ -549,8 +549,8 @@ class MainActivity : FragmentActivity() {
     card.addView(preview,top(8))
     val actions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
     actions.addView(button("Inspect"){
-     val text=body.ifBlank{"No source/code content is stored in this record."}
-     val view=TextView(this@MainActivity).apply{text=text;textSize=12f;typeface=Typeface.MONOSPACE;setTextColor(white);setPadding(dp(14),dp(10),dp(14),dp(10))}
+     val contentText=body.ifBlank{"No source/code content is stored in this record."}
+     val view=TextView(this@MainActivity).apply{text=contentText;textSize=12f;typeface=Typeface.MONOSPACE;setTextColor(white);setPadding(dp(14),dp(10),dp(14),dp(10))}
      val scroll=ScrollView(this@MainActivity).apply{addView(view)}
      android.app.AlertDialog.Builder(this@MainActivity).setTitle(item.optString("title")).setView(scroll).setPositiveButton("Close",null).show()
     },LinearLayout.LayoutParams(0,dp(44),1f))

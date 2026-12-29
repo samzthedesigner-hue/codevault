@@ -35,7 +35,7 @@ async def download_hf_dataset_samples(repo):
     headers={"Authorization":f"Bearer {settings.hf_token}"} if settings.hf_token else {}
     entries=[]
     async with httpx.AsyncClient(timeout=30,follow_redirects=True) as client:
-        split_response=await client.get("https://datasets-server.huggingface.co/splits",params={"dataset":dataset})
+        split_response=await client.get("https://datasets-server.huggingface.co/splits",params={"dataset":dataset},headers=headers)
         split_response.raise_for_status()
         splits=split_response.json().get("splits",[])
         # Inspect multiple configurations/splits instead of silently taking only train.

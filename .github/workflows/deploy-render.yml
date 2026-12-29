@@ -4,7 +4,8 @@ on:
   push:
     branches: [main]
     paths:
-      - "app/**"
+      - "app/*.py"
+      - "app/**/*.py"
       - "render.yaml"
       - ".github/workflows/deploy-render.yml"
 permissions:

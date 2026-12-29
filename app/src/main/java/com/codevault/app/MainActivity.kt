@@ -15,6 +15,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
 import android.util.Base64
+import android.content.Intent
 
 class MainActivity : Activity() {
  private val navy=Color.rgb(7,21,47)
@@ -35,6 +36,8 @@ class MainActivity : Activity() {
  private lateinit var tagsInput:EditText
  private lateinit var searchInput:EditText
  private lateinit var status:TextView
+ private val exportRequest=4101
+ private val importRequest=4102
 
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);vault=VaultDatabase(this);window.statusBarColor=navy;window.navigationBarColor=navy;showLogin()}
 
@@ -66,7 +69,14 @@ class MainActivity : Activity() {
   root.addView(label("CODEVAULT",26f,white,true),match())
   root.addView(label("YOUR PERSONAL CODE NOTEBOOK",11f,blue,true),top(4))
   status=label(if(serverConnected)"Server connected · Local SQL vault ready" else "Offline · Local SQL vault ready",12f,muted);root.addView(status,top(12))
-  root.addView(label("Save a snippet",18f,white,true),top(24))
+  root.addView(label("Code Notebook",18f,white,true),top(24))
+  val toolbar=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+  toolbar.addView(button("+ New snippet"){clearEditor();titleInput.requestFocus()},LinearLayout.LayoutParams(0,dp(46),1f))
+  toolbar.addView(button("Export"){exportSnippets()},LinearLayout.LayoutParams(0,dp(46),1f))
+  toolbar.addView(button("Import"){importSnippets()},LinearLayout.LayoutParams(0,dp(46),1f))
+  root.addView(toolbar,top(10))
+  root.addView(button("Clear all snippets"){confirmClearAll()},top(8))
+  root.addView(label("Add or edit snippet",13f,muted,true),top(16))
   titleInput=input("Snippet name");languageInput=input("Language (Kotlin, Python, SQL…)");tagsInput=input("Tags, separated by commas")
   codeInput=input("Paste your code here").apply{minLines=7;gravity=Gravity.TOP or Gravity.START;inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS}
   root.addView(titleInput,top(10));root.addView(languageInput,top(8));root.addView(tagsInput,top(8));root.addView(codeInput,top(8))
@@ -198,6 +208,37 @@ class MainActivity : Activity() {
  }
  private fun deleteSnippet(id:String){vault.deleteSnippet(id);toast("Snippet deleted from local SQL");loadSnippets(searchInput.text.toString())}
  private fun clearEditor(){editingId=null;titleInput.setText("");languageInput.setText("");tagsInput.setText("");codeInput.setText("")}
+ private fun exportSnippets(){
+  val intent=Intent(Intent.ACTION_CREATE_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="application/json";putExtra(Intent.EXTRA_TITLE,"codevault-backup.json")}
+  startActivityForResult(intent,exportRequest)
+ }
+ private fun importSnippets(){
+  val intent=Intent(Intent.ACTION_OPEN_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="application/json"}
+  startActivityForResult(intent,importRequest)
+ }
+ private fun confirmClearAll(){
+  android.app.AlertDialog.Builder(this).setTitle("Clear all snippets?").setMessage("This permanently deletes every snippet stored in this device SQL notebook. Mirrored server records are not affected.").setNegativeButton("Cancel",null).setPositiveButton("Clear"){_,_->vault.clearSnippets();loadSnippets();toast("Local snippets cleared")}.show()
+ }
+ @Deprecated("Deprecated in Android API; retained for broad device compatibility")
+ override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){
+  super.onActivityResult(requestCode,resultCode,data)
+  if(resultCode!=RESULT_OK||data?.data==null)return
+  try{
+   if(requestCode==exportRequest){
+    val json=JSONArray();vault.snippets().forEach{json.put(it)}
+    contentResolver.openOutputStream(data.data!!)?.use{it.write(json.toString(2).toByteArray(Charsets.UTF_8))}
+    toast("Notebook backup exported")
+   }else if(requestCode==importRequest){
+    val raw=contentResolver.openInputStream(data.data!!)?.bufferedReader()?.use{it.readText()}?:throw Exception("Could not read file")
+    val imported=JSONArray(raw);var count=0
+    for(i in 0 until imported.length()){
+     val item=imported.getJSONObject(i);val tags=item.optJSONArray("tags")?:JSONArray();val code=item.optString("code")
+     if(item.optString("title").isNotBlank()&&code.isNotBlank()){vault.saveSnippet(null,item.optString("title").take(160),item.optString("language",item.optString("lang","Other")).ifBlank{"Other"},tags,code);count++}
+    }
+    loadSnippets();toast("$count snippets imported into local SQL")
+   }
+  }catch(e:Exception){toast("Notebook file error: ${e.message}")}
+ }
  private fun request(method:String,path:String,body:JSONObject?=null,done:(JSONObject?,String?)->Unit){
   executor.execute{
    var conn:HttpURLConnection?=null

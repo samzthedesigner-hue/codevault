@@ -28,7 +28,7 @@ async def require_personal_access(request,call_next):
     except Exception:
         valid=False
     if not valid:
-        return Response(status_code=401,headers={"WWW-Authenticate":'Basic realm="CodeVault"'})
+        return JSONResponse({"detail":"CodeVault login was rejected. Check the username and app password, then try again."},status_code=401,headers={"WWW-Authenticate":'Basic realm="CodeVault"'})
     return await call_next(request)
 
 class SearchRequest(BaseModel):
@@ -230,7 +230,7 @@ async def catalog_mirror(q:str=""):
         neon=await db.list_catalog(q[:120])
     except Exception as exc:
         raise HTTPException(503,f"Neon catalog unavailable: {type(exc).__name__}")
-    edge={"repositories":[],"available":False}
+    edge={"repositories":[],"sync_events":[],"available":False,"error":"D1_WORKER_URL is not configured"}
     if settings.d1_worker_url:
         try:
             async with httpx.AsyncClient(timeout=12) as client:
@@ -239,8 +239,8 @@ async def catalog_mirror(q:str=""):
                 response.raise_for_status()
                 payload=response.json()
                 edge={"repositories":payload.get("repositories",[]),"sync_events":payload.get("sync_events",[]),"available":True}
-        except Exception:
-            edge={"repositories":[],"available":False}
+        except Exception as exc:
+            edge={"repositories":[],"sync_events":[],"available":False,"error":type(exc).__name__}
     return {
         "neon":neon,
         "cloudflare_d1":edge,

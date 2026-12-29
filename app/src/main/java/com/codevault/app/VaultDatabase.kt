@@ -37,8 +37,8 @@ class VaultDatabase(context: Context) : SQLiteOpenHelper(context, "codevault_loc
         }
     }
     fun snippets(query:String=""): List<JSONObject> {
-        val rows=readableDatabase.rawQuery("SELECT * FROM snippets WHERE title LIKE ? OR language LIKE ? OR tags LIKE ? ORDER BY updated_at DESC",
-            arrayOf("%$query%","%$query%","%$query%"))
+        val rows=readableDatabase.rawQuery("SELECT * FROM snippets WHERE title LIKE ? OR language LIKE ? OR tags LIKE ? OR code LIKE ? ORDER BY updated_at DESC",
+            arrayOf("%$query%","%$query%","%$query%","%$query%"))
         val out=mutableListOf<JSONObject>()
         rows.use { while(it.moveToNext()) out.add(JSONObject().put("id",it.getLong(0).toString()).put("title",it.getString(1)).put("language",it.getString(2)).put("tags",JSONArray(it.getString(3))).put("code",it.getString(4))) }
         return out
@@ -51,8 +51,8 @@ class VaultDatabase(context: Context) : SQLiteOpenHelper(context, "codevault_loc
         writableDatabase.insertWithOnConflict("mirror_items",null,v,SQLiteDatabase.CONFLICT_REPLACE)
     }
     fun mirrorItems(query:String=""): List<JSONObject> {
-        val c=readableDatabase.rawQuery("SELECT id,source_db,kind,title,subtitle,content,payload FROM mirror_items WHERE title LIKE ? OR subtitle LIKE ? ORDER BY synced_at DESC",
-            arrayOf("%$query%","%$query%"))
+        val c=readableDatabase.rawQuery("SELECT id,source_db,kind,title,subtitle,content,payload FROM mirror_items WHERE title LIKE ? OR subtitle LIKE ? OR content LIKE ? OR payload LIKE ? ORDER BY synced_at DESC",
+            arrayOf("%$query%","%$query%","%$query%","%$query%"))
         val out=mutableListOf<JSONObject>()
         c.use { while(it.moveToNext()) out.add(JSONObject().put("id",it.getString(0)).put("source_db",it.getString(1)).put("kind",it.getString(2)).put("title",it.getString(3)).put("subtitle",it.getString(4)).put("content",it.getString(5)).put("payload",JSONObject(it.getString(6)))) }
         return out

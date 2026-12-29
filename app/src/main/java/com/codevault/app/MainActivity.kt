@@ -466,7 +466,7 @@ class MainActivity : FragmentActivity() {
   layout()
   root.addView(label(repo.optString("full_name"),20f,white,true),match())
   root.addView(label("Actual files · descriptions and promotional README text are kept separate from source code",12f,muted),top(6))
-  val filters=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+  val filters=android.widget.GridLayout(this).apply{columnCount=3;useDefaultMargins=false}
   val files=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
   root.addView(filters,top(10));root.addView(files,top(10))
   root.addView(button("Back to search"){showSearch()},top(12))
@@ -487,7 +487,11 @@ class MainActivity : FragmentActivity() {
    }
   }
   listOf("source" to "Source code","configuration" to "Config","documentation" to "Docs","assets" to "Assets","other" to "Other","all" to "All files").forEach{(key,titleText)->
-   filters.addView(button(titleText){category=key;render()},LinearLayout.LayoutParams(0,dp(44),1f))
+   val params=android.widget.GridLayout.LayoutParams(
+    android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED,1f),
+    android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED,1f)
+   ).apply{width=0;height=dp(46);setMargins(dp(3),dp(3),dp(3),dp(3))}
+   filters.addView(button(titleText){category=key;render()},params)
   }
   files.addView(label("Loading repository file tree…",13f,muted))
   request("POST","/api/repository/files",payload){data,err->

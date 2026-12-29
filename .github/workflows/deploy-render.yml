@@ -1,4 +1,4 @@
-name: Configure CodeVault Render Runtime
+name: Configure CodeVault PDF Processor
 on:
   workflow_dispatch:
   push:
@@ -14,30 +14,14 @@ jobs:
   configure:
     runs-on: ubuntu-latest
     steps:
-      - name: Push repository secrets to Render runtime
+      - name: Configure PDF-only Render runtime
         env:
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
           DATABASE_URL: ${{ secrets.DATABASE_URL || secrets.NEON_DATABASE_URL }}
           HF_ACCESS_TOKEN: ${{ secrets.HF_ACCESS_TOKEN }}
-          APP_ACCESS_USERNAME: ${{ secrets.APP_ACCESS_USERNAME || 'owner' }}
-          APP_ACCESS_PASSWORD: ${{ secrets.APP_ACCESS_PASSWORD }}
         run: |
           set -euo pipefail
-          if [ -z "$RENDER_API_KEY" ]; then echo "RENDER_API_KEY is missing"; exit 1; fi
-          if [ -z "$APP_ACCESS_PASSWORD" ]; then echo "APP_ACCESS_PASSWORD secret missing; stop"; exit 1; fi
-          payload="$(jq -n \
-            --arg db "$DATABASE_URL" \
-            --arg hf "$HF_ACCESS_TOKEN" \
-            --arg username "$APP_ACCESS_USERNAME" \
-            --arg password "$APP_ACCESS_PASSWORD" \
-            '[{key:"DATABASE_URL",value:$db},{key:"HF_ACCESS_TOKEN",value:$hf},{key:"D1_WORKER_URL",value:"https://codevault-edge.samzthedesigner.workers.dev"},{key:"APP_ENV",value:"production"},{key:"APP_ACCESS_USERNAME",value:$username},{key:"APP_ACCESS_PASSWORD",value:$password}] | map(select(.value != ""))')"
-          if [ "$(echo "$payload" | jq 'length')" -lt 2 ]; then
-            echo "No runtime secrets were supplied; refusing to deploy an unconfigured service."
-            exit 1
-          fi
-          curl --fail-with-body --silent --show-error \
-            -X PUT "https://api.render.com/v1/services/srv-dcppo18ae00c739et47g/env-vars" \
-            -H "Authorization: Bearer $RENDER_API_KEY" \
-            -H "Content-Type: application/json" \
-            --data "$payload" > "$RUNNER_TEMP/render-env-update.json"
-          echo "Render environment updated. Render will deploy the latest main commit."
+          test -n "$RENDER_API_KEY" || { echo "RENDER_API_KEY is missing"; exit 1; }
+          payload="$(jq -n --arg db "$DATABASE_URL" --arg hf "$HF_ACCESS_TOKEN" '[{key:"DATABASE_URL",value:$db},{key:"HF_ACCESS_TOKEN",value:$hf},{key:"APP_ENV",value:"production"}] | map(select(.value != ""))')"
+          curl --fail-with-body --silent --show-error -X PUT "https://api.render.com/v1/services/srv-dcppo18ae00c739et47g/env-vars" -H "Authorization: Bearer $RENDER_API_KEY" -H "Content-Type: application/json" --data "$payload" > "$RUNNER_TEMP/render-env-update.json"
+          echo "Render is configured only for PDF processing; app authentication and normal API traffic remain on Cloudflare."

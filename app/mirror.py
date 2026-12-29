@@ -97,7 +97,7 @@ async def list_repository_files(repo):
             project=quote(full,safe="")
             items=[]; page=1
             while page<=100:
-                r=await c.get(f"https://gitlab.com/api/v4/projects/{project}/repository/tree",params={"ref":branch,"recursive":"true","per_page":100,"page":page},headers=headers)
+                r=await c.get(f"https://gitlab.com/api/v4/projects/{project}/repository/tree",params={"ref":branch,"recursive":"true","per_page":100,"page":page})
                 r.raise_for_status(); batch=r.json()
                 if not batch: break
                 items.extend(batch)

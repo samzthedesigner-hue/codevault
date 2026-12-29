@@ -101,6 +101,16 @@ class MainActivity : Activity() {
   val tags=JSONArray();tagsInput.text.toString().split(",").map{it.trim()}.filter{it.isNotEmpty()}.forEach{tags.put(it)}
   val id=vault.saveSnippet(editingId?.toLongOrNull(),title,languageInput.text.toString().trim().ifBlank{"Other"},tags,code)
   toast(if(editingId==null)"Saved to this device's SQL database" else "Updated in this device's SQL database")
+  if(serverConnected && auth.isNotBlank()){
+   val payload=JSONObject().put("title",title).put("language",languageInput.text.toString().trim().ifBlank{"Other"}).put("tags",tags).put("code",code)
+   val remoteId=if(editingId!=null)vault.serverId(id) else null
+   val method=if(remoteId.isNullOrBlank())"POST" else "PUT"
+   val path=if(remoteId.isNullOrBlank())"/api/snippets" else "/api/snippets/"+remoteId
+   request(method,path,payload){data,err->
+    if(err!=null)toast("Saved locally; server sync pending: "+err)
+    else {val rid=data?.optString("id").orEmpty();if(rid.isNotBlank())vault.setServerId(id,rid);toast("Saved to Android SQL, Neon and queued for Cloudflare D1")}
+   }
+  }
   clearEditor();loadSnippets()
  }
  private fun loadSnippets(query:String=""){

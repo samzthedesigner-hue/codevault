@@ -21,17 +21,55 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Create temporary bootstrap signing key
+      - name: Initialize persistent or temporary signing key
         shell: bash
+        env:
+          REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
-          mkdir -p "$RUNNER_TEMP/codevault-signing"
-          STORE_PASS="$(openssl rand -hex 24)"
-          KEY_PASS="$(openssl rand -hex 24)"
-          keytool -genkeypair -v -keystore "$RUNNER_TEMP/codevault-signing/codevault-bootstrap.jks" -storepass "$STORE_PASS" -keypass "$KEY_PASS" -alias codevault -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=CodeVault Bootstrap,O=CodeVault,C=NG"
-          echo "CV_KEYSTORE_FILE=$RUNNER_TEMP/codevault-signing/codevault-bootstrap.jks" >> "$GITHUB_ENV"
+          set -euo pipefail
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            mkdir -p "$RUNNER_TEMP/codevault-signing"
+            KEY_FILE="$RUNNER_TEMP/codevault-signing/codevault-release.jks"
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$KEY_FILE"
+            STORE_PASS="$ANDROID_KEYSTORE_PASSWORD"
+            KEY_PASS="$ANDROID_KEY_PASSWORD"
+            KEY_ALIAS="${ANDROID_KEY_ALIAS:-codevault}"
+          elif [ "$REPOSITORY_PRIVATE" = "true" ]; then
+            mkdir -p signing
+            KEY_FILE="$GITHUB_WORKSPACE/signing/codevault-release.jks"
+            if [ -f "$KEY_FILE" ] && [ -f signing/keystore.properties ]; then
+              STORE_PASS="$(sed -n 's/^storePassword=//p' signing/keystore.properties)"
+              KEY_PASS="$(sed -n 's/^keyPassword=//p' signing/keystore.properties)"
+              KEY_ALIAS="$(sed -n 's/^keyAlias=//p' signing/keystore.properties)"
+            else
+              STORE_PASS="$(openssl rand -hex 24)"
+              KEY_PASS="$(openssl rand -hex 24)"
+              KEY_ALIAS="codevault"
+              keytool -genkeypair -v -keystore "$KEY_FILE" -storepass "$STORE_PASS" -keypass "$KEY_PASS" -alias "$KEY_ALIAS" -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=CodeVault,O=CodeVault,C=NG"
+              printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\n' "$STORE_PASS" "$KEY_PASS" "$KEY_ALIAS" > signing/keystore.properties
+              chmod 600 "$KEY_FILE" signing/keystore.properties
+              git config user.name "github-actions[bot]"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git add signing/codevault-release.jks signing/keystore.properties
+              git commit -m "Bootstrap private CodeVault Android signing key"
+              git push origin "HEAD:$GITHUB_REF_NAME"
+            fi
+          else
+            mkdir -p "$RUNNER_TEMP/codevault-signing"
+            KEY_FILE="$RUNNER_TEMP/codevault-signing/codevault-bootstrap.jks"
+            STORE_PASS="$(openssl rand -hex 24)"
+            KEY_PASS="$(openssl rand -hex 24)"
+            KEY_ALIAS="codevault"
+            keytool -genkeypair -v -keystore "$KEY_FILE" -storepass "$STORE_PASS" -keypass "$KEY_PASS" -alias "$KEY_ALIAS" -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=CodeVault Bootstrap,O=CodeVault,C=NG"
+          fi
+          echo "CV_KEYSTORE_FILE=$KEY_FILE" >> "$GITHUB_ENV"
           echo "CV_KEYSTORE_PASSWORD=$STORE_PASS" >> "$GITHUB_ENV"
           echo "CV_KEY_PASSWORD=$KEY_PASS" >> "$GITHUB_ENV"
-          echo "CV_KEY_ALIAS=codevault" >> "$GITHUB_ENV"
+          echo "CV_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
       - name: Build signed release APK
         run: gradle --no-daemon :app:assembleRelease
       - name: Verify APK signature

@@ -39,7 +39,7 @@ def compile_batches(entries,output_dir,batch_size=50):
             label=f"[{global_idx:04d}/{len(entries):04d}] {item['application']} | {item['language']}"
             pdf.multi_cell(0,6,safe(label),fill=True,new_x="LMARGIN",new_y="NEXT")
             pdf.set_font("Courier","",8)
-            metadata=[f"Platform: {item['platform']}",f"Repository: {item['repository']}",f"File: {item['path']}",f"Source: {item['source_url']}",f"Licence: {item.get('license') or 'Not declared in repository metadata'}"]
+            metadata=[f"Entry type: {item.get('record_kind','file')}",f"Platform: {item['platform']}",f"Repository: {item['repository']}",f"File: {item['path']}",f"Source: {item['source_url']}",f"Licence: {item.get('license') or 'Not declared in repository metadata'}"]
             for line in metadata:
                 for part in wrapped(line,100):
                     pdf.multi_cell(0,4,safe(part),new_x="LMARGIN",new_y="NEXT")

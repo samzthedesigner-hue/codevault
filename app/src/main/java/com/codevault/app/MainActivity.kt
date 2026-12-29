@@ -61,7 +61,7 @@ class MainActivity : FragmentActivity() {
   // Wake the PDF/export service without delaying the Android UI or login.
   executor.execute{
    try{
-    val connection=(URL(BuildConfig.API_BASE_URL.trimEnd('/')+"/health").openConnection() as HttpURLConnection)
+    val connection=(URL(BuildConfig.API_BASE_URL.trimEnd('/')+"/api/pdf/health").openConnection() as HttpURLConnection)
     connection.connectTimeout=5000;connection.readTimeout=7000;connection.requestMethod="GET"
     connection.inputStream.use{it.readBytes()}
     connection.disconnect()

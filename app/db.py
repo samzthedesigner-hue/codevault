@@ -166,3 +166,28 @@ async def get_export_archive(job_id):
     if not _pool: return None
     async with _pool.acquire() as conn:
         return await conn.fetchval("SELECT archive_bytes FROM export_jobs WHERE id=$1::uuid",job_id)
+
+
+async def list_catalog(query=""):
+    if not _pool: raise RuntimeError("Database is not connected")
+    q=query.strip()
+    async with _pool.acquire() as conn:
+        repos=await conn.fetch("""
+            SELECT id::text,platform,full_name,name,description,html_url,primary_language,stars,license_spdx
+            FROM repositories
+            WHERE $1='' OR full_name ILIKE '%'||$1||'%' OR description ILIKE '%'||$1||'%'
+               OR COALESCE(primary_language,'') ILIKE '%'||$1||'%'
+            ORDER BY updated_at DESC LIMIT 250
+        """,q)
+        files=await conn.fetch("""
+            SELECT id::text,platform,repository_name,path,filename,language,extension,size_bytes,sha,
+                   raw_url,source_url,record_kind,content_preview,discovered_at
+            FROM source_files
+            WHERE $1='' OR repository_name ILIKE '%'||$1||'%' OR path ILIKE '%'||$1||'%'
+               OR language ILIKE '%'||$1||'%'
+            ORDER BY discovered_at DESC LIMIT 500
+        """,q)
+    return {
+        "repositories":[dict(r) for r in repos],
+        "source_files":[dict(r) | {"discovered_at":r["discovered_at"].isoformat()} for r in files]
+    }

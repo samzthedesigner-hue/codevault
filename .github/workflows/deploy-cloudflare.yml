@@ -40,6 +40,18 @@ jobs:
           D1_DATABASE_ID: ${{ secrets.D1_DATABASE_ID }}
         run: |
           npx --yes wrangler@4 d1 execute "$D1_DATABASE_ID" --remote --file schema.sql
+      - name: Configure optional D1 sync secret
+        working-directory: cloudflare/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SYNC_SECRET: ${{ secrets.SYNC_SECRET }}
+        run: |
+          if [ -n "$SYNC_SECRET" ]; then
+            printf '%s' "$SYNC_SECRET" | npx --yes wrangler@4 secret put SYNC_SECRET
+          else
+            echo "SYNC_SECRET not set; edge sync endpoint will remain disabled."
+          fi
       - name: Deploy Worker
         working-directory: cloudflare/worker
         env:

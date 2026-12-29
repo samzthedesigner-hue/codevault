@@ -23,6 +23,7 @@ class MainActivity : Activity() {
  private val white=Color.WHITE
  private val muted=Color.rgb(173,190,218)
  private val executor=Executors.newSingleThreadExecutor()
+ private lateinit var vault:VaultDatabase
  private var auth=""
  private var editingId:String?=null
  private lateinit var root:LinearLayout
@@ -34,7 +35,7 @@ class MainActivity : Activity() {
  private lateinit var searchInput:EditText
  private lateinit var status:TextView
 
- override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);window.statusBarColor=navy;window.navigationBarColor=navy;showLogin()}
+ override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);vault=VaultDatabase(this);window.statusBarColor=navy;window.navigationBarColor=navy;showLogin()}
 
  private fun layout():LinearLayout{
   val scroll=ScrollView(this).apply{setBackgroundColor(navy)}
@@ -53,7 +54,7 @@ class MainActivity : Activity() {
    val u=user.text.toString().trim();val p=pass.text.toString()
    if(u.isBlank()||p.isBlank()){toast("Enter your app login details");return@button}
    auth="Basic "+Base64.encodeToString("$u:$p".toByteArray(),Base64.NO_WRAP)
-   request("GET","/api/snippets"){_,err->if(err==null)showNotebook() else {auth="";toast("Connection failed: $err")}}
+   request("GET","/api/catalog"){_,err->if(err==null)showNotebook() else {auth="";toast("Connection failed: $err")}}
   },top(18))
   root.addView(label("Your snippets are stored in your private database.",12f,muted),top(18))
  }
@@ -69,6 +70,8 @@ class MainActivity : Activity() {
   root.addView(titleInput,top(10));root.addView(languageInput,top(8));root.addView(tagsInput,top(8));root.addView(codeInput,top(8))
   root.addView(button("Save snippet"){saveSnippet()},top(10))
   root.addView(button("Clear editor"){clearEditor()},top(8))
+  root.addView(button("Sync the two server databases"){syncServerDatabases()},top(8))
+  root.addView(button("Inspect mirrored database records"){showMirror()},top(8))
   root.addView(label("Your saved snippets",19f,white,true),top(28))
   searchInput=input("Search by name, language or tags");root.addView(searchInput,top(10))
   list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL};root.addView(list,top(12))
@@ -83,21 +86,76 @@ class MainActivity : Activity() {
   val title=titleInput.text.toString().trim();val code=codeInput.text.toString()
   if(title.isBlank()||code.isBlank()){toast("A name and code are required");return}
   val tags=JSONArray();tagsInput.text.toString().split(",").map{it.trim()}.filter{it.isNotEmpty()}.forEach{tags.put(it)}
-  val body=JSONObject().put("title",title).put("language",languageInput.text.toString().trim().ifBlank{"Other"}).put("tags",tags).put("code",code)
-  val id=editingId
-  request(if(id==null)"POST" else "PUT",if(id==null)"/api/snippets" else "/api/snippets/$id",body){_,err->
-   if(err==null){toast(if(id==null)"Snippet saved" else "Snippet updated");clearEditor();loadSnippets()}else toast("Save failed: $err")
-  }
+  val id=vault.saveSnippet(editingId?.toLongOrNull(),title,languageInput.text.toString().trim().ifBlank{"Other"},tags,code)
+  toast(if(editingId==null)"Saved to this device's SQL database" else "Updated in this device's SQL database")
+  editingId=id.toString();loadSnippets()
  }
  private fun loadSnippets(query:String=""){
-  request("GET","/api/snippets?q="+java.net.URLEncoder.encode(query,"UTF-8")){data,err->
-   list.removeAllViews()
-   if(err!=null){list.addView(label("Unable to load snippets: $err",13f,muted));return@request}
-   val snippets=data?.optJSONArray("snippets")?:JSONArray()
-   if(snippets.length()==0){list.addView(label("No snippets saved yet. Paste code above and save it.",14f,muted));return@request}
-   for(i in 0 until snippets.length())list.addView(snippetCard(snippets.getJSONObject(i)),top(10))
-   status.text="${snippets.length()} snippets · Database synced"
+  list.removeAllViews()
+  val snippets=vault.snippets(query)
+  if(snippets.isEmpty()){list.addView(label("No local snippets yet. Paste code above and save it.",14f,muted));return}
+  for(item in snippets)list.addView(snippetCard(item),top(10))
+  status.text="${snippets.size()} local snippets · ${vault.mirrorCount()} mirrored records"
+ }
+ private fun syncServerDatabases(){
+  status.text="Syncing Neon PostgreSQL and Cloudflare D1…"
+  request("GET","/api/catalog"){data,err->
+   if(err!=null){status.text="Sync failed";toast("Server mirror sync failed: $err");return@request}
+   try{
+    var saved=0
+    val neon=data?.optJSONObject("neon")?:JSONObject()
+    val repos=neon.optJSONArray("repositories")?:JSONArray()
+    for(i in 0 until repos.length()){
+     val p=repos.getJSONObject(i);val id="neon-repo-"+p.optString("id")
+     vault.upsertMirror(id,"Neon PostgreSQL","repository",p.optString("full_name"),p.optString("primary_language"),p.optString("description"),p);saved++
+    }
+    val files=neon.optJSONArray("source_files")?:JSONArray()
+    for(i in 0 until files.length()){
+     val p=files.getJSONObject(i);val id="neon-file-"+p.optString("id")
+     vault.upsertMirror(id,"Neon PostgreSQL","source_file",p.optString("filename",p.optString("path")),p.optString("repository_name")+" · "+p.optString("language"),p.optString("content_preview"),p);saved++
+    }
+    val edge=data?.optJSONObject("cloudflare_d1")?:JSONObject()
+    val edgeRepos=edge.optJSONArray("repositories")?:JSONArray()
+    for(i in 0 until edgeRepos.length()){
+     val p=edgeRepos.getJSONObject(i);val id="d1-repo-"+p.optString("id")
+     vault.upsertMirror(id,"Cloudflare D1","repository",p.optString("full_name"),p.optString("primary_language"),p.optString("description"),p);saved++
+    }
+    status.text="$saved records mirrored into this device's SQL database"
+    toast("Server databases mirrored locally")
+   }catch(e:Exception){toast("Mirror data error: ${e.message}")}
   }
+ }
+ private fun showMirror(){
+  layout()
+  root.addView(label("SERVER DATABASE MIRROR",22f,white,true),match())
+  root.addView(label("Local SQL copy of Neon PostgreSQL and Cloudflare D1 records",12f,muted),top(6))
+  val q=input("Search mirrored records");root.addView(q,top(14))
+  val mirrorList=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL};root.addView(mirrorList,top(12))
+  fun render(query:String){
+   mirrorList.removeAllViews()
+   val items=vault.mirrorItems(query)
+   if(items.isEmpty())mirrorList.addView(label("No mirrored records. Sync the server databases first.",13f,muted))
+   items.forEach{item->
+    val card=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(12),dp(12),dp(12));setBackgroundColor(panel)}
+    card.addView(label(item.optString("title"),16f,blue,true),match())
+    card.addView(label(item.optString("source_db")+" · "+item.optString("kind")+" · "+item.optString("subtitle"),10f,muted),top(4))
+    val body=item.optString("content")
+    val preview=TextView(this).apply{text=body.ifBlank{"No text content stored for this record."};textSize=12f;typeface=Typeface.MONOSPACE;setTextColor(Color.rgb(195,222,255));setPadding(dp(8),dp(8),dp(8),dp(8));setBackgroundColor(Color.rgb(4,13,30));maxLines=12}
+    card.addView(preview,top(8))
+    val actions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+    actions.addView(button("Copy"){copy(body)},LinearLayout.LayoutParams(0,dp(44),1f))
+    actions.addView(button("Save to notebook"){titleInput.setText(item.optString("title"));languageInput.setText(item.optString("subtitle"));codeInput.setText(body);showNotebook();toast("Record loaded into local notebook editor")},LinearLayout.LayoutParams(0,dp(44),1f))
+    card.addView(actions,top(8));mirrorList.addView(card,top(10))
+   }
+  }
+  q.addTextChangedListener(object:android.text.TextWatcher{
+   override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
+   override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){render(q.text.toString())}
+   override fun afterTextChanged(s:android.text.Editable?){}
+  })
+  root.addView(button("Sync server databases"){syncServerDatabases();toast("Return here after sync completes")},top(14))
+  root.addView(button("Back to notebook"){showNotebook()},top(8))
+  render("")
  }
  private fun snippetCard(item:JSONObject):LinearLayout{
   val card=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(14),dp(14),dp(14),dp(14));setBackgroundColor(panel)}
@@ -115,9 +173,7 @@ class MainActivity : Activity() {
   actions.addView(button("Delete"){deleteSnippet(item.optString("id"))},LinearLayout.LayoutParams(0,dp(46),1f))
   card.addView(actions,top(10));return card
  }
- private fun deleteSnippet(id:String){
-  request("DELETE","/api/snippets/$id"){_,err->if(err==null){toast("Snippet deleted");loadSnippets(searchInput.text.toString())}else toast("Delete failed: $err")}
- }
+ private fun deleteSnippet(id:String){vault.deleteSnippet(id);toast("Snippet deleted from local SQL");loadSnippets(searchInput.text.toString())}
  private fun clearEditor(){editingId=null;titleInput.setText("");languageInput.setText("");tagsInput.setText("");codeInput.setText("")}
  private fun request(method:String,path:String,body:JSONObject?=null,done:(JSONObject?,String?)->Unit){
   executor.execute{

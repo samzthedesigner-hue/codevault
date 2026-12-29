@@ -284,6 +284,17 @@ async def remove_snippet(snippet_id:str):
     except Exception as exc:
         raise HTTPException(400,f"Could not delete snippet: {type(exc).__name__}")
 
+@app.delete("/api/snippets")
+async def clear_all_snippets():
+    if not db.pool():
+        raise HTTPException(503,"CodeVault database is not connected.")
+    try:
+        deleted=await db.clear_snippets()
+        return {"deleted":deleted}
+    except Exception as exc:
+        raise HTTPException(503,f"Could not clear snippets: {type(exc).__name__}")
+
+
 
 @app.get("/api/catalog")
 async def catalog_mirror(q:str=""):

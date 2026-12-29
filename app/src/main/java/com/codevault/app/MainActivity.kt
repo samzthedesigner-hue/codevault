@@ -86,7 +86,6 @@ class MainActivity : FragmentActivity() {
    root.addView(button("🫆  SCAN FINGERPRINT"){
     unlockWithBiometric()
    },top(16))
-   root.addView(button("Use account login instead"){showCredentialEnrollment()},top(10))
    root.addView(button("Open local vault offline"){auth="";serverConnected=false;showNotebook()},top(10))
    root.post{unlockWithBiometric()}
   }else{

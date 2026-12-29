@@ -69,7 +69,7 @@ async def _run_export(job_id,req):
         zip_path=os.path.join(workdir,"CodeVault_Source_Archives.zip")
         with zipfile.ZipFile(zip_path,"w",zipfile.ZIP_DEFLATED) as z:
             for p in pdfs: z.write(p,arcname=os.path.basename(p))
-        await db.save_export_entries(job_id,entries,pdfs)
+        await db.save_export_entries(job_id,entries,pdfs,req.batch_size)
         await db.update_job(job_id,status="completed",total_entries=len(entries),total_pdfs=len(pdfs),processed_entries=len(entries),completed_at=__import__("datetime").datetime.now(__import__("datetime").timezone.utc))
         JOBS[job_id].update({"status":"completed","total_pdfs":len(pdfs),"total_entries":len(entries),"zip_path":zip_path,"pdfs":[os.path.basename(p) for p in pdfs],"workdir":workdir})
     except Exception as exc:

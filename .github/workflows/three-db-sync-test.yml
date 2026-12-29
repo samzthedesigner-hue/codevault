@@ -1,0 +1,74 @@
+name: CodeVault Three-Database Sync Test
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 */6 * * *"
+permissions:
+  contents: read
+jobs:
+  sync-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify Neon write and read
+        id: neon
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL || secrets.NEON_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          test -n "$DATABASE_URL" || { echo "DATABASE_URL/NEON_DATABASE_URL repository secret is missing"; exit 1; }
+          python -m pip install --quiet "psycopg[binary]"
+          python - <<'PY'
+          import os, uuid, json
+          import psycopg
+          probe_id = str(uuid.uuid4())
+          with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+              with conn.cursor() as cur:
+                  cur.execute("""
+                    INSERT INTO code_snippets(title,language,tags,code)
+                    VALUES (%s,%s,%s,%s)
+                    RETURNING id::text
+                  """, ("[CodeVault Sync Probe] " + probe_id, "Text", ["system-probe"], "CodeVault three-database synchronization verification: " + probe_id))
+                  row_id = cur.fetchone()[0]
+                  cur.execute("SELECT id::text,title,language,code FROM code_snippets WHERE id=%s::uuid", (row_id,))
+                  row = cur.fetchone()
+                  assert row and probe_id in row[1] and probe_id in row[3], "Neon read-after-write mismatch"
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"probe_id={probe_id}\nrow_id={row_id}\n")
+          print("Neon PostgreSQL write/read: PASS")
+          PY
+      - name: Replicate probe into Cloudflare D1 and verify read
+        env:
+          WORKER_URL: ${{ secrets.D1_WORKER_URL || secrets.CLOUDFLARE_WORKER_URL || 'https://codevault-edge.samzthedesigner.workers.dev' }}
+          SYNC_SECRET: ${{ secrets.SYNC_SECRET }}
+          PROBE_ID: ${{ steps.neon.outputs.probe_id }}
+          ROW_ID: ${{ steps.neon.outputs.row_id }}
+        run: |
+          set -euo pipefail
+          test -n "$SYNC_SECRET" || { echo "SYNC_SECRET repository secret is missing; D1 write test cannot authenticate"; exit 1; }
+          python - <<'PY'
+          import os, json, time, requests
+          base=os.environ["WORKER_URL"].rstrip("/")
+          secret=os.environ["SYNC_SECRET"]
+          probe=os.environ["PROBE_ID"]
+          row_id=os.environ["ROW_ID"]
+          payload={"id":int(time.time()*1000),"entity_type":"code_snippet","entity_id":row_id,"operation":"upsert","payload":{"id":row_id,"title":"[CodeVault Sync Probe] "+probe,"language":"Text","tags":["system-probe"],"code":"CodeVault three-database synchronization verification: "+probe}}
+          r=requests.post(base+"/internal/sync",json={"events":[payload]},headers={"Authorization":"Bearer "+secret},timeout=25)
+          r.raise_for_status()
+          assert r.json().get("accepted")==1, "Cloudflare did not accept the sync event"
+          found=None
+          for attempt in range(8):
+              q=requests.get(base+"/api/edge/mirror",params={"q":probe},timeout=20)
+              q.raise_for_status()
+              data=q.json()
+              found=next((x for x in data.get("code_snippets",[]) if probe in x.get("title","")),None)
+              if found: break
+              time.sleep(2)
+          assert found and probe in found.get("code",""), "D1 read-after-write mismatch"
+          print("Cloudflare D1 write/read: PASS")
+          PY
+      - name: Report
+        if: always()
+        run: |
+          echo "Three-database test covers Neon PostgreSQL and Cloudflare D1. Android SQLite is validated by the app's login-triggered local probe."

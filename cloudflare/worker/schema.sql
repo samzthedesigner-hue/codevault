@@ -30,3 +30,9 @@ CREATE TABLE IF NOT EXISTS code_snippet_projection (
 );
 CREATE INDEX IF NOT EXISTS idx_code_snippet_language ON code_snippet_projection(language, updated_at);
 CREATE INDEX IF NOT EXISTS idx_code_snippet_title ON code_snippet_projection(title);
+
+CREATE TABLE IF NOT EXISTS device_tokens (
+  token_hash TEXT PRIMARY KEY,
+  created_at TEXT NOT NULL,
+  revoked INTEGER NOT NULL DEFAULT 0
+);

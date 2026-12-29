@@ -14,14 +14,33 @@ async def _get_json(client, url, headers=None, params=None):
     except (httpx.HTTPError, ValueError):
         return None
 
+LANGUAGE_NAMES = {
+    "python":"Python","javascript":"JavaScript","typescript":"TypeScript","java":"Java",
+    "kotlin":"Kotlin","c":"C","c++":"C++","c#":"C#","go":"Go","rust":"Rust",
+    "php":"PHP","ruby":"Ruby","swift":"Swift","dart":"Dart","scala":"Scala",
+    "shell":"Shell","html":"HTML","css":"CSS","r":"R","lua":"Lua","perl":"Perl",
+    "elixir":"Elixir","haskell":"Haskell","objective-c":"Objective-C"
+}
+
+def _language_filter(query, language):
+    if language and language != "All":
+        return query.strip(), LANGUAGE_NAMES.get(language.lower(), language)
+    detected=LANGUAGE_NAMES.get(query.strip().lower())
+    return (("",detected) if detected else (query.strip(),"All"))
+
 async def search_github(client, query, language, limit):
-    q = query + (f" language:{language}" if language and language != "All" else "")
+    term,lang=_language_filter(query,language)
+    q = term + (f" language:{lang}" if lang and lang != "All" else "")
     data = await _get_json(client, "https://api.github.com/search/repositories", None, {"q":q,"per_page":limit,"sort":"stars"})
     return [{"platform":"github","kind":"repository","id":str(x["id"]),"name":x["name"],"full_name":x["full_name"],"description":x.get("description") or "","url":x["html_url"],"clone_url":x["clone_url"],"default_branch":x.get("default_branch","main"),"language":x.get("language") or "Unknown","stars":x.get("stargazers_count",0),"license":(x.get("license") or {}).get("spdx_id")} for x in (data or {}).get("items",[])]
 
 async def search_gitlab(client, query, language, limit):
-    data = await _get_json(client, "https://gitlab.com/api/v4/projects", None, {"search":query,"visibility":"public","simple":"true","per_page":limit,"order_by":"star_count"})
-    return [{"platform":"gitlab","kind":"repository","id":str(x["id"]),"name":x["name"],"full_name":x["path_with_namespace"],"description":x.get("description") or "","url":x["web_url"],"clone_url":x.get("http_url_to_repo"),"default_branch":x.get("default_branch") or "main","language":"Unknown","stars":x.get("star_count",0),"license":None} for x in (data or [])]
+    term,lang=_language_filter(query,language)
+    params={"visibility":"public","simple":"true","per_page":limit,"order_by":"star_count"}
+    if term: params["search"]=term
+    if lang!="All": params["with_programming_language"]=lang
+    data = await _get_json(client, "https://gitlab.com/api/v4/projects", None, params)
+    return [{"platform":"gitlab","kind":"repository","id":str(x["id"]),"name":x["name"],"full_name":x["path_with_namespace"],"description":x.get("description") or "","url":x["web_url"],"clone_url":x.get("http_url_to_repo"),"default_branch":x.get("default_branch") or "main","language":x.get("programming_language") or lang if lang!="All" else x.get("programming_language") or "Unknown","stars":x.get("star_count",0),"license":None} for x in (data or [])]
 
 async def search_huggingface(client, query, language, limit):
     headers = {"Authorization":f"Bearer {settings.hf_token}"} if settings.hf_token else {}
@@ -39,8 +58,12 @@ async def search_huggingface(client, query, language, limit):
     return out[:limit]
 
 async def search_codeberg(client, query, language, limit):
-    data=await _get_json(client,"https://codeberg.org/api/v1/repos/search",None,{"q":query,"limit":limit})
-    return [{"platform":"codeberg","kind":"repository","id":str(x.get("id")),"name":x["name"],"full_name":x["full_name"],"description":x.get("description") or "","url":x["html_url"],"clone_url":x.get("clone_url"),"default_branch":x.get("default_branch") or "main","language":x.get("language") or "Unknown","stars":x.get("stars_count",0),"license":None} for x in (data or {}).get("data",[])]
+    term,lang=_language_filter(query,language)
+    data=await _get_json(client,"https://codeberg.org/api/v1/repos/search",None,{"q":term or lang,"limit":min(limit*3,100)})
+    rows=(data or {}).get("data",[])
+    if lang!="All":
+        rows=[x for x in rows if (x.get("language") or "").lower()==lang.lower()]
+    return [{"platform":"codeberg","kind":"repository","id":str(x.get("id")),"name":x["name"],"full_name":x["full_name"],"description":x.get("description") or "","url":x["html_url"],"clone_url":x.get("clone_url"),"default_branch":x.get("default_branch") or "main","language":x.get("language") or "Unknown","stars":x.get("stars_count",0),"license":None} for x in rows[:limit]]
 
 async def search_software_heritage(client, query, language, limit):
     data=await _get_json(client,f"https://archive.softwareheritage.org/api/1/origin/search/{quote(query)}/",None,{"limit":limit})

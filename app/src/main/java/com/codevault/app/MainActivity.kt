@@ -268,44 +268,23 @@ class MainActivity : FragmentActivity() {
     vault.purgeDiagnosticMirrorItems()
     var saved=0
     val neon=data?.optJSONObject("neon")?:JSONObject()
-    val repos=neon.optJSONArray("repositories")?:JSONArray()
-    for(i in 0 until repos.length()){
-     val p=repos.getJSONObject(i);val id="neon-repo-"+p.optString("id")
-     vault.upsertMirror(id,"Neon PostgreSQL","repository",p.optString("full_name"),p.optString("primary_language"),p.optString("description"),p);saved++
-    }
     val files=neon.optJSONArray("source_files")?:JSONArray()
     for(i in 0 until files.length()){
-     val p=files.getJSONObject(i);val id="neon-file-"+p.optString("id")
-     vault.upsertMirror(id,"Neon PostgreSQL","source_file",p.optString("filename",p.optString("path")),p.optString("repository_name")+" · "+p.optString("language"),p.optString("content_text",p.optString("content_preview")),p);saved++
-    }
-    val tableSpecs=listOf(
-     Triple("collections","collection","name"),
-     Triple("collection_items","collection_item","path"),
-     Triple("export_jobs","export_job","id"),
-     Triple("export_files","export_file","file_name"),
-     Triple("app_meta","app_metadata","key")
-    )
-    for((table,kind,titleField) in tableSpecs){
-     val rows=neon.optJSONArray(table)?:JSONArray()
-     for(i in 0 until rows.length()){
-      val p=rows.getJSONObject(i);val title=p.optString(titleField).ifBlank{kind}
-      val subtitle=p.optString("status",p.optString("language",p.optString("job_id","Neon PostgreSQL")))
-      vault.upsertMirror("neon-$kind-"+p.optString("id",p.optString("key")),"Neon PostgreSQL",kind,title,subtitle,p.toString(),p);saved++
-     }
+     val p=files.getJSONObject(i);val content=p.optString("content_text",p.optString("content_preview"))
+     if(content.isBlank())continue
+     val id="neon-file-"+p.optString("id")
+     vault.upsertMirror(id,"Neon PostgreSQL","source_file",p.optString("filename",p.optString("path")),p.optString("repository_name")+" · "+p.optString("language"),content,p);saved++
     }
     val serverSnippets=neon.optJSONArray("code_snippets")?:JSONArray()
     for(i in 0 until serverSnippets.length()){
      val p=serverSnippets.getJSONObject(i)
      val tags=p.optJSONArray("tags")?:JSONArray()
      if(p.optString("title").startsWith("[CodeVault Sync Probe]")||tags.toString().contains("system-probe"))continue
-     vault.upsertMirror("neon-code-snippet-"+p.optString("id"),"Neon PostgreSQL","code_snippet",p.optString("title"),p.optString("language"),p.optString("code"),p);saved++
+     val code=p.optString("code")
+     if(code.isBlank())continue
+     vault.upsertMirror("neon-code-snippet-"+p.optString("id"),"Neon PostgreSQL","code_snippet",p.optString("title"),p.optString("language"),code,p);saved++
     }
     val edge=data?.optJSONObject("cloudflare_d1")?:JSONObject()
-    val edgeRepos=edge.optJSONArray("repositories")?:JSONArray()
-    for(i in 0 until edgeRepos.length()){
-     val p=edgeRepos.getJSONObject(i);val id="d1-repo-"+p.optString("id")
-     vault.upsertMirror(id,"Cloudflare D1","repository",p.optString("full_name"),p.optString("primary_language"),p.optString("description"),p);saved++
-    }
     val edgeSnippets=edge.optJSONArray("code_snippets")?:JSONArray()
     for(i in 0 until edgeSnippets.length()){
      val p=edgeSnippets.getJSONObject(i)
@@ -327,7 +306,7 @@ class MainActivity : FragmentActivity() {
   val query=input("Search source-code repositories or programming languages")
   val language=input("Language filter (optional, e.g. Python)")
   root.addView(query,top(14));root.addView(language,top(8))
-  val platforms=listOf("github","gitlab","huggingface","codeberg","software_heritage")
+  val platforms=listOf("github","gitlab","codeberg","software_heritage")
   val selected=mutableSetOf<String>().apply{addAll(platforms)}
   val toggles=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
   platforms.forEach{platform->
@@ -569,9 +548,29 @@ class MainActivity : FragmentActivity() {
     val preview=TextView(this).apply{text=body.ifBlank{"No text content stored for this record."};textSize=12f;typeface=Typeface.MONOSPACE;setTextColor(Color.rgb(195,222,255));setPadding(dp(8),dp(8),dp(8),dp(8));setBackgroundColor(Color.rgb(4,13,30));maxLines=12}
     card.addView(preview,top(8))
     val actions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
-    actions.addView(button("Inspect"){android.app.AlertDialog.Builder(this@MainActivity).setTitle(item.optString("title")).setMessage(item.optJSONObject("payload")?.toString(2)?:body).setPositiveButton("Close",null).show()},LinearLayout.LayoutParams(0,dp(44),1f))
-    actions.addView(button("Copy"){copy(body.ifBlank{item.optJSONObject("payload")?.toString(2)?:item.toString()})},LinearLayout.LayoutParams(0,dp(44),1f))
-    actions.addView(button("Save"){vault.saveSnippet(null,item.optString("title").take(160).ifBlank{"Saved server record"},item.optString("subtitle").take(60).ifBlank{"Other"},JSONArray(),body.ifBlank{item.optJSONObject("payload")?.toString(2)?:item.toString()});toast("Record saved into this device SQL notebook")},LinearLayout.LayoutParams(0,dp(44),1f))
+    actions.addView(button("Inspect"){
+     val text=body.ifBlank{"No source/code content is stored in this record."}
+     val view=TextView(this@MainActivity).apply{text=text;textSize=12f;typeface=Typeface.MONOSPACE;setTextColor(white);setPadding(dp(14),dp(10),dp(14),dp(10))}
+     val scroll=ScrollView(this@MainActivity).apply{addView(view)}
+     android.app.AlertDialog.Builder(this@MainActivity).setTitle(item.optString("title")).setView(scroll).setPositiveButton("Close",null).show()
+    },LinearLayout.LayoutParams(0,dp(44),1f))
+    actions.addView(button("Copy"){if(body.isBlank())toast("This record has no source/code content") else copy(body)},LinearLayout.LayoutParams(0,dp(44),1f))
+    actions.addView(button("Save"){
+     if(body.isBlank()){toast("Only actual source/code records can be saved");return@button}
+     val title=item.optString("title").take(160).ifBlank{"Saved source code"}
+     val lang=item.optString("subtitle").substringAfterLast("·").trim().take(60).ifBlank{"Other"}
+     if(serverConnected){
+      val payload=JSONObject().put("title",title).put("language",lang).put("tags",JSONArray().put("server-mirror")).put("code",body)
+      request("POST","/api/snippets",payload){saved,err->
+       val localId=vault.saveSnippet(null,title,lang,JSONArray().put("server-mirror"),body)
+       if(err==null){val remoteId=saved?.optString("id").orEmpty();if(remoteId.isNotBlank())vault.setServerId(localId,remoteId);toast("Source saved to Android SQL, Neon and Cloudflare D1")}
+       else toast("Source saved locally; server sync failed: $err")
+      }
+     }else{
+      vault.saveSnippet(null,title,lang,JSONArray().put("server-mirror"),body)
+      toast("Source saved to this device; connect to sync server databases")
+     }
+    },LinearLayout.LayoutParams(0,dp(44),1f))
     card.addView(actions,top(8));mirrorList.addView(card,top(10))
    }
   }

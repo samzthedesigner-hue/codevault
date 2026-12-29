@@ -59,7 +59,8 @@ class MainActivity : Activity() {
  }
  private fun showNotebook(){
   layout()
-  root.addView(logoView(),LinearLayout.LayoutParams(dp(64),dp(64)).apply{gravity=Gravity.CENTER;bottomMargin=dp(8)})\n  root.addView(label("CODEVAULT",26f,white,true),match())
+  root.addView(logoView(),LinearLayout.LayoutParams(dp(64),dp(64)).apply{gravity=Gravity.CENTER;bottomMargin=dp(8)})
+  root.addView(label("CODEVAULT",26f,white,true),match())
   root.addView(label("YOUR PERSONAL CODE NOTEBOOK",11f,blue,true),top(4))
   status=label("Connected · Database synced",12f,muted);root.addView(status,top(12))
   root.addView(label("Save a snippet",18f,white,true),top(24))
@@ -137,7 +138,8 @@ class MainActivity : Activity() {
   val clipboard=getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
   clipboard.setPrimaryClip(android.content.ClipData.newPlainText("CodeVault snippet",value));toast("Code copied")
  }
- private fun logoView()=ImageView(this).apply{setImageResource(R.drawable.ic_codevault);scaleType=ImageView.ScaleType.FIT_CENTER}\n private fun input(h:String)=EditText(this).apply{hint=h;textSize=14f;setTextColor(white);setHintTextColor(muted);setPadding(dp(13),dp(8),dp(13),dp(8));setBackgroundColor(panel)}
+ private fun logoView()=ImageView(this).apply{setImageResource(R.drawable.ic_codevault);scaleType=ImageView.ScaleType.FIT_CENTER}
+ private fun input(h:String)=EditText(this).apply{hint=h;textSize=14f;setTextColor(white);setHintTextColor(muted);setPadding(dp(13),dp(8),dp(13),dp(8));setBackgroundColor(panel)}
  private fun label(value:String,size:Float,color:Int,bold:Boolean=false)=TextView(this).apply{text=value;textSize=size;setTextColor(color);if(bold)setTypeface(typeface,Typeface.BOLD)}
  private fun button(value:String,action:()->Unit)=Button(this).apply{text=value;textSize=13f;setTextColor(white);backgroundTintList=android.content.res.ColorStateList.valueOf(Color.rgb(28,75,139));setOnClickListener{action()}}
  private fun match()=LinearLayout.LayoutParams(-1,-2)

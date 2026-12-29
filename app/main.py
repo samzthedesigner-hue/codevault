@@ -1,8 +1,8 @@
-import os, tempfile, zipfile, shutil, uuid, asyncio, hashlib
+import os, tempfile, zipfile, shutil, uuid, asyncio, hashlib, base64, hmac
 import httpx
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, BackgroundTasks
-from fastapi.responses import HTMLResponse, FileResponse, JSONResponse, Response\nimport base64, hmac
+from fastapi.responses import HTMLResponse, FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from .providers import search_all
@@ -15,6 +15,23 @@ app=FastAPI(title="CodeVault",version="0.1.0",description="Federated open-source
 app.mount("/static",StaticFiles(directory="app/static"),name="static")
 JOBS={}
 _sync_task=None
+
+@app.middleware("http")
+async def require_personal_access(request,call_next):
+    if request.url.path=="/health" or settings.app_env.lower()!="production":
+        return await call_next(request)
+    if not settings.app_access_password:
+        return JSONResponse({"detail":"Set APP_ACCESS_PASSWORD in Render before using this personal dashboard."},status_code=503)
+    header=request.headers.get("authorization","")
+    try:
+        scheme,encoded=header.split(" ",1)
+        username,password=base64.b64decode(encoded).decode("utf-8").split(":",1)
+        valid=(scheme.lower()=="basic" and hmac.compare_digest(username,settings.app_access_username) and hmac.compare_digest(password,settings.app_access_password))
+    except Exception:
+        valid=False
+    if not valid:
+        return Response(status_code=401,headers={"WWW-Authenticate":'Basic realm="CodeVault"'})
+    return await call_next(request)
 
 class SearchRequest(BaseModel):
     query:str=Field(min_length=2,max_length=180)

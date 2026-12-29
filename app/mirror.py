@@ -35,7 +35,7 @@ async def download_hf_dataset_samples(repo):
     headers={"Authorization":f"Bearer {settings.hf_token}"} if settings.hf_token else {}
     entries=[]
     async with httpx.AsyncClient(timeout=30,follow_redirects=True) as client:
-        split_response=await client.get("https://datasets-server.huggingface.co/splits",params={"dataset":dataset},headers=headers)
+        split_response=await client.get("https://datasets-server.huggingface.co/splits",params={"dataset":dataset})
         split_response.raise_for_status()
         splits=split_response.json().get("splits",[])
         # Inspect multiple configurations/splits instead of silently taking only train.
@@ -47,7 +47,7 @@ async def download_hf_dataset_samples(repo):
             offset=0
             while offset<500 and len(entries)<500:
                 response=await client.get("https://datasets-server.huggingface.co/rows",
-                    params={"dataset":dataset,"config":config,"split":split_name,"offset":offset,"length":100},headers=headers)
+                    params={"dataset":dataset,"config":config,"split":split_name,"offset":offset,"length":100})
                 if response.status_code in (400,404): break
                 response.raise_for_status()
                 rows=response.json().get("rows",[])
@@ -72,7 +72,6 @@ async def list_repository_files(repo):
     async with httpx.AsyncClient(timeout=25,follow_redirects=True) as c:
         if platform=="github":
             owner,name=full.split("/",1)
-            headers={"Authorization":f"Bearer {settings.github_token}"} if settings.github_token else {}
             r=await c.get(f"https://api.github.com/repos/{owner}/{name}/git/trees/{quote(branch,safe='')}",params={"recursive":"1"},headers=headers)
             r.raise_for_status(); data=r.json()
             tree=data.get("tree",[])
@@ -96,7 +95,6 @@ async def list_repository_files(repo):
             return [{"path":x["path"],"size":x.get("size",0),"sha":x.get("sha"),"raw_url":f"https://raw.githubusercontent.com/{full}/{quote(branch,safe='')}/{quote(x['path'],safe='/')}","source_url":f"{repo['url']}/blob/{quote(branch,safe='')}/{quote(x['path'],safe='/')}"} for x in tree if x.get("type")=="blob"]
         if platform=="gitlab":
             project=quote(full,safe="")
-            headers={"PRIVATE-TOKEN":settings.gitlab_token} if settings.gitlab_token else {}
             items=[]; page=1
             while page<=100:
                 r=await c.get(f"https://gitlab.com/api/v4/projects/{project}/repository/tree",params={"ref":branch,"recursive":"true","per_page":100,"page":page},headers=headers)

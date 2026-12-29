@@ -63,10 +63,16 @@ jobs:
           row_id=os.environ["ROW_ID"]
           event_id=int(time.time()*1000)
           payload={"id":event_id,"entity_type":"code_snippet","entity_id":row_id,"operation":"upsert","payload":{"id":row_id,"title":"[CodeVault Sync Probe] "+probe,"language":"Text","tags":["system-probe"],"code":"Three-database read/write probe: "+probe}}
-          response=requests.post(base+"/internal/sync",json={"events":[payload]},headers=headers,timeout=25)
-          response.raise_for_status()
-          assert response.json().get("accepted")==1, "Cloudflare did not accept the sync event"
-          assert response.json().get("verified")==1, "D1 write/read verification failed"
+          verified=False
+          for attempt in range(30):
+              response=requests.post(base+"/internal/sync",json={"events":[payload]},headers=headers,timeout=25)
+              response.raise_for_status()
+              result=response.json()
+              if result.get("accepted")==1 and result.get("verified")==1:
+                  verified=True
+                  break
+              time.sleep(3)
+          assert verified, "Cloudflare D1 write/read verification failed after waiting for the latest Worker deployment"
           print("Cloudflare D1 write/read: PASS (probe verified internally and not exposed in user mirror)")
           PY
       - name: Remove temporary synchronization probes

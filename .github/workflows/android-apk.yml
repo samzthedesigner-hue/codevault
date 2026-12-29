@@ -82,6 +82,15 @@ jobs:
           echo "CV_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
       - name: Build signed release APK
         run: gradle --no-daemon :app:assembleRelease
+      - name: Enforce APK size limit
+        run: |
+          set -euo pipefail
+          APK=app/build/outputs/apk/release/app-release.apk
+          test -s "$APK"
+          SIZE=$(stat -c%s "$APK")
+          LIMIT=$((150 * 1024 * 1024))
+          echo "APK size: $SIZE bytes; limit: $LIMIT bytes"
+          if [ "$SIZE" -gt "$LIMIT" ]; then echo "APK exceeds the 150 MB release limit"; exit 1; fi
       - name: Verify APK signature
         run: |
           APK=app/build/outputs/apk/release/app-release.apk

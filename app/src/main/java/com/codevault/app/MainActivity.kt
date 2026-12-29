@@ -117,11 +117,31 @@ class MainActivity : Activity() {
      val p=files.getJSONObject(i);val id="neon-file-"+p.optString("id")
      vault.upsertMirror(id,"Neon PostgreSQL","source_file",p.optString("filename",p.optString("path")),p.optString("repository_name")+" · "+p.optString("language"),p.optString("content_text",p.optString("content_preview")),p);saved++
     }
+    val tableSpecs=listOf(
+     Triple("collections","collection","name"),
+     Triple("collection_items","collection_item","path"),
+     Triple("export_jobs","export_job","id"),
+     Triple("export_files","export_file","file_name"),
+     Triple("app_meta","app_metadata","key")
+    )
+    for((table,kind,titleField) in tableSpecs){
+     val rows=neon.optJSONArray(table)?:JSONArray()
+     for(i in 0 until rows.length()){
+      val p=rows.getJSONObject(i);val title=p.optString(titleField).ifBlank{kind}
+      val subtitle=p.optString("status",p.optString("language",p.optString("job_id","Neon PostgreSQL")))
+      vault.upsertMirror("neon-$kind-"+p.optString("id",p.optString("key")),"Neon PostgreSQL",kind,title,subtitle,p.toString(),p);saved++
+     }
+    }
     val edge=data?.optJSONObject("cloudflare_d1")?:JSONObject()
     val edgeRepos=edge.optJSONArray("repositories")?:JSONArray()
     for(i in 0 until edgeRepos.length()){
      val p=edgeRepos.getJSONObject(i);val id="d1-repo-"+p.optString("id")
      vault.upsertMirror(id,"Cloudflare D1","repository",p.optString("full_name"),p.optString("primary_language"),p.optString("description"),p);saved++
+    }
+    val events=edge.optJSONArray("sync_events")?:JSONArray()
+    for(i in 0 until events.length()){
+     val p=events.getJSONObject(i);val title=p.optString("entity_type")+" · "+p.optString("entity_id")
+     vault.upsertMirror("d1-event-"+p.optString("event_id"),"Cloudflare D1","sync_event",title,p.optString("operation"),p.optString("payload",p.toString()),p);saved++
     }
     status.text="$saved records mirrored into this device's SQL database"
     toast("Server databases mirrored locally")

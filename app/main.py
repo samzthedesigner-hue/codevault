@@ -129,6 +129,9 @@ async def _run_export(job_id,req):
         with zipfile.ZipFile(zip_path,"w",zipfile.ZIP_DEFLATED) as z:
             for p in pdfs: z.write(p,arcname=os.path.basename(p))
         await db.save_export_entries(job_id,entries,pdfs,req.batch_size)
+        with open(zip_path,"rb") as archive_file:
+            archive_bytes=archive_file.read()
+        await db.save_export_archive(job_id,archive_bytes,JOBS[job_id]["warnings"])
         await db.update_job(job_id,status="completed",total_entries=len(entries),total_pdfs=len(pdfs),processed_entries=len(entries),completed_at=__import__("datetime").datetime.now(__import__("datetime").timezone.utc))
         JOBS[job_id].update({"status":"completed","total_pdfs":len(pdfs),"total_entries":len(entries),"zip_path":zip_path,"pdfs":[os.path.basename(p) for p in pdfs],"workdir":workdir})
     except Exception as exc:
@@ -144,14 +147,25 @@ async def create_export(req:ExportRequest,background:BackgroundTasks):
     background.add_task(_run_export,job_id,req)
     return JOBS[job_id]
 
+@app.get("/api/exports")
+async def export_history(limit:int=50):
+    return {"jobs":await db.list_jobs(limit)}
+
 @app.get("/api/exports/{job_id}")
 async def export_status(job_id):
     job=JOBS.get(job_id)
-    if not job: raise HTTPException(404,"Export job not found in this process. Persistent history is available in the primary database.")
-    return {k:v for k,v in job.items() if k not in {"zip_path","workdir"}}
+    if not job:
+        job=await db.get_job(job_id)
+        if not job: raise HTTPException(404,"Export job not found.")
+    return {k:v for k,v in job.items() if k not in {"zip_path","workdir","archive_bytes"}}
 
 @app.get("/api/exports/{job_id}/download")
 async def download_export(job_id):
     job=JOBS.get(job_id)
-    if not job or job.get("status")!="completed": raise HTTPException(404,"Completed export not found or temporary download has expired.")
-    return FileResponse(job["zip_path"],filename="CodeVault_Source_Archives.zip",media_type="application/zip")
+    if job and job.get("status")=="completed" and job.get("zip_path") and os.path.exists(job["zip_path"]):
+        return FileResponse(job["zip_path"],filename="CodeVault_Source_Archives.zip",media_type="application/zip")
+    archive=await db.get_export_archive(job_id)
+    if archive:
+        return Response(content=bytes(archive),media_type="application/zip",
+                        headers={"Content-Disposition":'attachment; filename="CodeVault_Source_Archives.zip"'})
+    raise HTTPException(404,"Completed export archive is unavailable.")

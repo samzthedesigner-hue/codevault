@@ -124,6 +124,7 @@ class MainActivity : Activity() {
   root.addView(button("Search public code sources"){showSearch()},top(8))
   root.addView(button("Sync the two server databases"){syncServerDatabases()},top(8))
   root.addView(button("Inspect mirrored database records"){showMirror()},top(8))
+  root.addView(button("PDF export history"){showExportHistory()},top(8))
   root.addView(label("Your saved snippets",19f,white,true),top(28))
   searchInput=input("Search by name, language or tags");root.addView(searchInput,top(10))
   list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL};root.addView(list,top(12))
@@ -334,14 +335,41 @@ class MainActivity : Activity() {
    if(err!=null){android.os.Handler(mainLooper).postDelayed({pollExportJob(jobId,attempt+1)},5000);return@request}
    when(data?.optString("status")){
     "completed"->{
-     pendingArchiveJobId=jobId
-     val intent=Intent(Intent.ACTION_CREATE_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="application/zip";putExtra(Intent.EXTRA_TITLE,"CodeVault_Source_Archives.zip")}
-     startActivityForResult(intent,archiveRequest)
+     saveExportArchiveAs(jobId)
     }
     "failed"->toast("PDF export failed: "+data.optString("error","Unknown error"))
     else->android.os.Handler(mainLooper).postDelayed({pollExportJob(jobId,attempt+1)},5000)
    }
   }
+ }
+ private fun showExportHistory(){
+  screenState="exports";refreshAction={showExportHistory()}
+  layout()
+  root.addView(label("PDF EXPORT HISTORY",22f,white,true),match())
+  val history=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+  root.addView(history,top(12))
+  root.addView(button("Back to notebook"){showNotebook()},top(12))
+  history.addView(label("Loading export history…",13f,muted))
+  request("GET","/api/exports"){data,err->
+   history.removeAllViews()
+   if(err!=null){history.addView(label("Could not load export history: $err",13f,muted));return@request}
+   val jobs=data?.optJSONArray("jobs")?:JSONArray()
+   if(jobs.length()==0){history.addView(label("No PDF exports yet. Search for repositories and select them for an archive.",13f,muted));return@request}
+   for(i in 0 until jobs.length()){
+    val job=jobs.getJSONObject(i);val id=job.optString("id")
+    val card=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(12),dp(12),dp(12));setBackgroundColor(panel)}
+    card.addView(label("Export "+id.take(8),15f,blue,true),match())
+    card.addView(label(job.optString("status")+" · "+job.optInt("total_entries")+" source files · "+job.optInt("total_pdfs")+" PDFs",12f,muted),top(4))
+    if(job.optString("status")=="completed")card.addView(button("Download ZIP"){saveExportArchiveAs(id)},top(8))
+    if(job.optString("status")=="failed")card.addView(label(job.optString("error","Export failed"),12f,muted),top(5))
+    history.addView(card,top(8))
+   }
+  }
+ }
+ private fun saveExportArchiveAs(jobId:String){
+  pendingArchiveJobId=jobId
+  val intent=Intent(Intent.ACTION_CREATE_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="application/zip";putExtra(Intent.EXTRA_TITLE,"CodeVault_Source_Archives.zip")}
+  startActivityForResult(intent,archiveRequest)
  }
  private fun downloadExportArchive(jobId:String,destination:android.net.Uri){
   executor.execute{

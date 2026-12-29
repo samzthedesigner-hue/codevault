@@ -144,7 +144,7 @@ class MainActivity : Activity() {
     card.addView(preview,top(8))
     val actions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
     actions.addView(button("Copy"){copy(body)},LinearLayout.LayoutParams(0,dp(44),1f))
-    actions.addView(button("Save to notebook"){titleInput.setText(item.optString("title"));languageInput.setText(item.optString("subtitle"));codeInput.setText(body);showNotebook();toast("Record loaded into local notebook editor")},LinearLayout.LayoutParams(0,dp(44),1f))
+    actions.addView(button("Save to notebook"){vault.saveSnippet(null,item.optString("title").take(160).ifBlank{"Saved server record"},item.optString("subtitle").take(60).ifBlank{"Other"},JSONArray(),body.ifBlank{item.optJSONObject("payload")?.toString()?:item.toString()});toast("Record saved into this device SQL notebook")},LinearLayout.LayoutParams(0,dp(44),1f))
     card.addView(actions,top(8));mirrorList.addView(card,top(10))
    }
   }

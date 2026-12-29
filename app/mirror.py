@@ -47,7 +47,7 @@ async def download_hf_dataset_samples(repo):
             offset=0
             while offset<500 and len(entries)<500:
                 response=await client.get("https://datasets-server.huggingface.co/rows",
-                    params={"dataset":dataset,"config":config,"split":split_name,"offset":offset,"length":100})
+                    params={"dataset":dataset,"config":config,"split":split_name,"offset":offset,"length":100},headers=headers)
                 if response.status_code in (400,404): break
                 response.raise_for_status()
                 rows=response.json().get("rows",[])

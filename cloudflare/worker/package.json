@@ -10,9 +10,7 @@
     "@neondatabase/serverless": "^1.2.2"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^4.20261229.0",
     "typescript": "^5.9.3",
-    "wrangler": "^4.54.0",
-    "@types/pg": "^8.15.6"
+    "wrangler": "^4.54.0"
   }
 }

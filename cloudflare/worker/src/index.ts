@@ -1,8 +1,4 @@
-export interface Env {
-  DB?: D1Database;
-  APP_API_ORIGIN?: string;
-  SYNC_SECRET?: string;
-}
+export interface Env { DB?: D1Database; APP_API_ORIGIN?: string; SYNC_SECRET?: string; }
 type SyncEvent = { id?: number; entity_type: string; entity_id: string; operation: string; payload: Record<string, unknown> };
 const json=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
 export default {
@@ -14,9 +10,23 @@ export default {
       if(!env.DB)return json({error:"D1 binding is not configured"},503);
       const body=await request.json<{events:SyncEvent[]}>();
       const events=Array.isArray(body.events)?body.events.slice(0,100):[];
-      const statements=events.map(e=>env.DB!.prepare("INSERT INTO sync_events(event_id,entity_type,entity_id,operation,payload,created_at) VALUES(?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(event_id) DO NOTHING").bind(e.id??null,e.entity_type,e.entity_id,e.operation,JSON.stringify(e.payload)));
+      const statements:D1PreparedStatement[]=[];
+      for(const e of events){
+        statements.push(env.DB.prepare("INSERT INTO sync_events(event_id,entity_type,entity_id,operation,payload,created_at) VALUES(?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(event_id) DO NOTHING").bind(e.id??null,e.entity_type,e.entity_id,e.operation,JSON.stringify(e.payload)));
+        if(e.entity_type==="repository"&&e.operation==="upsert"){
+          const p=e.payload;
+          statements.push(env.DB.prepare("INSERT INTO repository_projection(id,platform,full_name,name,description,html_url,primary_language,stars,updated_at) VALUES(?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(id) DO UPDATE SET description=excluded.description,html_url=excluded.html_url,primary_language=excluded.primary_language,stars=excluded.stars,updated_at=CURRENT_TIMESTAMP").bind(String(p.id??e.entity_id),String(p.platform??""),String(p.full_name??""),String(p.name??""),String(p.description??""),String(p.html_url??""),String(p.primary_language??"Unknown"),Number(p.stars??0)));
+        }
+      }
       if(statements.length)await env.DB.batch(statements);
       return json({accepted:events.length});
+    }
+    if(request.method==="GET"&&url.pathname==="/api/edge/repositories"){
+      if(!env.DB)return json({error:"D1 binding is not configured"},503);
+      const q=(url.searchParams.get("q")||"").slice(0,120);
+      const language=(url.searchParams.get("language")||"").slice(0,60);
+      const rows=await env.DB.prepare("SELECT * FROM repository_projection WHERE (?='' OR full_name LIKE '%'||?||'%' OR description LIKE '%'||?||'%') AND (?='' OR primary_language=?) ORDER BY stars DESC LIMIT 50").bind(q,q,q,language,language).all();
+      return json({count:rows.results.length,results:rows.results});
     }
     if(request.method==="GET"&&url.pathname==="/api/edge/status")return json({d1:!!env.DB,mode:"read-model"});
     return json({error:"not_found"},404);

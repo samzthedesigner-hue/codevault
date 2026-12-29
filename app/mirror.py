@@ -5,6 +5,60 @@ from .config import settings
 from .languages import language_for_path, should_ignore
 
 SKIP_NAMES={"LICENSE","NOTICE","COPYING","PATENTS","CODE_OF_CONDUCT","CONTRIBUTING"}
+LANG_HINTS={"python":"Python","py":"Python","javascript":"JavaScript","js":"JavaScript","typescript":"TypeScript","ts":"TypeScript","java":"Java","kotlin":"Kotlin","kt":"Kotlin","c++":"C++","cpp":"C++","c":"C","go":"Go","golang":"Go","rust":"Rust","rs":"Rust","php":"PHP","ruby":"Ruby","swift":"Swift","c#":"C#","csharp":"C#"}
+
+def infer_sample_language(row,code):
+    for key,value in row.items():
+        if any(word in key.lower() for word in ("language","lang")) and isinstance(value,str):
+            if value.lower() in LANG_HINTS: return LANG_HINTS[value.lower()]
+    text=code[:12000]
+    rules=[
+        ("Python",("def ","import ","from ","if __name__","print(")),
+        ("JavaScript",("const ","let ","function ","=>","console.log(")),
+        ("TypeScript",("interface ","type ",": string",": number","export const")),
+        ("Java",("public class ","public static void main","System.out.println","package ")),
+        ("Kotlin",("fun main(","val ","var ","data class ")),
+        ("C++",("#include <iostream>","std::","int main(")),
+        ("C",("#include <stdio.h>","printf(","int main(")),
+        ("Go",("package main","func main(","fmt.Println")),
+        ("Rust",("fn main()","println!","use std::")),
+        ("PHP",("<?php","echo ","$this->")),
+        ("Ruby",("def ","puts ","require ")),
+        ("Swift",("import Swift","func main(","print(")),
+    ]
+    for lang,needles in rules:
+        if any(n in text for n in needles): return lang
+    return "Unknown"
+
+async def download_hf_dataset_samples(repo):
+    dataset=repo["full_name"]
+    headers={"Authorization":f"Bearer {settings.hf_token}"} if settings.hf_token else {}
+    async with httpx.AsyncClient(timeout=30,follow_redirects=True) as client:
+        split_response=await client.get("https://datasets-server.huggingface.co/splits",params={"dataset":dataset},headers=headers)
+        split_response.raise_for_status()
+        splits=split_response.json().get("splits",[])
+        if not splits: return []
+        split=next((x for x in splits if x.get("split")=="train"),splits[0])
+        config=split["config"]; split_name=split["split"]
+        response=await client.get("https://datasets-server.huggingface.co/rows",params={"dataset":dataset,"config":config,"split":split_name,"offset":0,"length":100},headers=headers)
+        response.raise_for_status()
+        rows=response.json().get("rows",[])
+    entries=[]
+    for item in rows:
+        row=item.get("row",{})
+        candidates=[]
+        for key,value in row.items():
+            if isinstance(value,str) and len(value.strip())>=30 and any(k in key.lower() for k in ("code","source","content","program","solution","completion","text")):
+                candidates.append((key,value))
+        for key,code in candidates:
+            lang=infer_sample_language(row,code)
+            if lang=="Unknown": continue
+            row_idx=item.get("row_idx",len(entries))
+            path=f"dataset:{config}/{split_name}/row-{row_idx}/{key}"
+            entries.append({"path":path,"language":lang,"repository":dataset,"application":repo.get("name",dataset),"platform":"huggingface","repository_url":repo["url"],"source_url":f"https://huggingface.co/datasets/{dataset}/viewer/{config}/{split_name}?row={row_idx}","raw_url":None,"content":code[:settings.max_file_bytes],"size":min(len(code.encode('utf-8')),settings.max_file_bytes),"sha":None,"license":repo.get("license"),"record_kind":"dataset_sample"})
+            if len(entries)>=100: return entries
+    return entries
+
 async def list_repository_files(repo):
     platform=repo["platform"]; full=repo["full_name"]; branch=repo.get("default_branch") or "main"
     async with httpx.AsyncClient(timeout=25,follow_redirects=True) as c:
@@ -33,6 +87,12 @@ async def list_repository_files(repo):
     raise ValueError(f"File listing is not implemented for {platform}")
 
 async def download_source_files(repo):
+    if repo["platform"]=="huggingface" and repo.get("kind")=="dataset":
+        try:
+            samples=await download_hf_dataset_samples(repo)
+            if samples: return samples
+        except (httpx.HTTPError,KeyError,ValueError):
+            pass
     entries=await list_repository_files(repo)
     candidates=[]
     for f in entries:
@@ -40,7 +100,7 @@ async def download_source_files(repo):
         if not lang or should_ignore(f["path"]): continue
         if f["path"].split("/")[-1].upper() in SKIP_NAMES: continue
         if f.get("size",0)>settings.max_file_bytes: continue
-        candidates.append({**f,"language":lang,"repository":repo["full_name"],"application":repo.get("name",repo["full_name"]),"platform":repo["platform"],"repository_url":repo["url"],"license":repo.get("license")})
+        candidates.append({**f,"language":lang,"repository":repo["full_name"],"application":repo.get("name",repo["full_name"]),"platform":repo["platform"],"repository_url":repo["url"],"license":repo.get("license"),"record_kind":"file"})
         if len(candidates)>=settings.max_files_per_repository: break
     total=0; collected=[]
     async with httpx.AsyncClient(timeout=20,follow_redirects=True) as c:

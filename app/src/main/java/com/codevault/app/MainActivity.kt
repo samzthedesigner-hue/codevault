@@ -221,6 +221,7 @@ class MainActivity : Activity() {
     results.removeAllViews()
    }
    loadMore.isEnabled=false
+   if(loadMore.parent!=null)(loadMore.parent as android.view.ViewGroup).removeView(loadMore)
    results.addView(label(if(currentPage==1)"Searching selected sources…" else "Loading page $currentPage…",13f,muted))
    val body=JSONObject().put("query",lastQuery).put("language",lastLanguage)
     .put("limit",20).put("page",currentPage).put("platforms",JSONArray(lastPlatforms))
@@ -229,6 +230,7 @@ class MainActivity : Activity() {
     if(err!=null){
      results.addView(label("Search failed: "+err,13f,muted))
      loadMore.isEnabled=currentPage>1
+     if(loadMore.isEnabled)results.addView(loadMore,top(12))
      return@request
     }
     val rows=data?.optJSONArray("results")?:JSONArray()

@@ -43,7 +43,18 @@ class MainActivity : Activity() {
  private var gestureStartX=0f
  private var gestureStartY=0f
 
- override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);vault=VaultDatabase(this);window.statusBarColor=navy;window.navigationBarColor=navy;showLogin()}
+ override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);vault=VaultDatabase(this);window.statusBarColor=navy;window.navigationBarColor=navy;warmRenderInBackground();showLogin()}
+ private fun warmRenderInBackground(){
+  // Wake the PDF/export service without delaying the Android UI or login.
+  executor.execute{
+   try{
+    val connection=(URL(BuildConfig.API_BASE_URL.trimEnd('/')+"/health").openConnection() as HttpURLConnection)
+    connection.connectTimeout=5000;connection.readTimeout=7000;connection.requestMethod="GET"
+    connection.inputStream.use{it.readBytes()}
+    connection.disconnect()
+   }catch(_:Exception){ /* Render may be asleep; the app remains fully usable. */ }
+  }
+ }
 
  private fun layout():LinearLayout{
   val scroll=ScrollView(this).apply{setBackgroundColor(navy)}
@@ -407,7 +418,14 @@ class MainActivity : Activity() {
   actions.addView(button("Delete"){deleteSnippet(item.optString("id"))},LinearLayout.LayoutParams(0,dp(46),1f))
   card.addView(actions,top(10));return card
  }
- private fun deleteSnippet(id:String){vault.deleteSnippet(id);toast("Snippet deleted from local SQL");loadSnippets(searchInput.text.toString())}
+ private fun deleteSnippet(id:String){
+  val remoteId=vault.serverId(id.toLongOrNull()?:-1L)
+  vault.deleteSnippet(id)
+  loadSnippets(searchInput.text.toString())
+  if(serverConnected&&!remoteId.isNullOrBlank()){
+   request("DELETE","/api/snippets/"+remoteId){_,err->toast(if(err==null)"Snippet deleted locally and from server databases" else "Deleted locally; server delete will need retry: $err")}
+  }else toast("Snippet deleted from this device")
+ }
  private fun clearEditor(){editingId=null;titleInput.setText("");languageInput.setText("");tagsInput.setText("");codeInput.setText("")}
  private fun exportSnippets(){
   val intent=Intent(Intent.ACTION_CREATE_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="application/json";putExtra(Intent.EXTRA_TITLE,"codevault-backup.json")}
@@ -418,7 +436,11 @@ class MainActivity : Activity() {
   startActivityForResult(intent,importRequest)
  }
  private fun confirmClearAll(){
-  android.app.AlertDialog.Builder(this).setTitle("Clear all snippets?").setMessage("This permanently deletes every snippet stored in this device SQL notebook. Mirrored server records are not affected.").setNegativeButton("Cancel",null).setPositiveButton("Clear"){_,_->vault.clearSnippets();loadSnippets();toast("Local snippets cleared")}.show()
+  android.app.AlertDialog.Builder(this).setTitle("Clear all snippets?").setMessage("This deletes notebook snippets from this device and, when connected, from the server notebook. Mirrored repository records are not affected.").setNegativeButton("Cancel",null).setPositiveButton("Clear"){_,_->
+   vault.clearSnippets();loadSnippets()
+   if(serverConnected)request("DELETE","/api/snippets"){data,err->toast(if(err==null)"${data?.optInt("deleted",0)} server snippets deleted" else "Local notebook cleared; server deletion failed: $err")}
+   else toast("Local notebook cleared")
+  }.show()
  }
  @Deprecated("Deprecated in Android API; retained for broad device compatibility")
  override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){

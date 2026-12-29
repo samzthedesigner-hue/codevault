@@ -1,6 +1,6 @@
 package com.codevault.app
 
-import android.app.Activity
+import androidx.fragment.app.FragmentActivity
 import android.os.Bundle
 import android.graphics.Color
 import android.graphics.Typeface
@@ -27,7 +27,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import java.security.KeyStore
 
-class MainActivity : Activity() {
+class MainActivity : FragmentActivity() {
  private val navy=Color.rgb(7,21,47)
  private val panel=Color.rgb(13,32,65)
  private val blue=Color.rgb(87,153,255)

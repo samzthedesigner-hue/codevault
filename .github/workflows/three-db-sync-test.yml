@@ -46,28 +46,29 @@ jobs:
       - name: Verify Cloudflare D1 write, read and cleanup
         env:
           WORKER_URL: ${{ vars.CLOUDFLARE_WORKER_URL || 'https://codevault-edge.samzthedesigner.workers.dev' }}
-          APP_ACCESS_USERNAME: ${{ secrets.APP_ACCESS_USERNAME || 'owner' }}
-          APP_ACCESS_PASSWORD: ${{ secrets.APP_ACCESS_PASSWORD }}
           PROBE_ID: ${{ steps.neon.outputs.probe_id }}
           ROW_ID: ${{ steps.neon.outputs.row_id }}
         run: |
           set -euo pipefail
-          test -n "$APP_ACCESS_PASSWORD" || { echo "APP_ACCESS_PASSWORD repository secret is missing"; exit 1; }
           python -m pip install --quiet requests
           python - <<'PY'
           import os, time, requests
           base=os.environ["WORKER_URL"].rstrip("/")
-          auth=(os.environ["APP_ACCESS_USERNAME"],os.environ["APP_ACCESS_PASSWORD"])
+          token="ci-"+__import__("uuid").uuid4().hex+__import__("uuid").uuid4().hex
+          enrolled=requests.post(base+"/api/device/enroll",json={"token":token},timeout=20)
+          enrolled.raise_for_status()
+          with open(os.environ["GITHUB_ENV"],"a") as out: out.write("DEVICE_TOKEN="+token+"\\n")
+          headers={"Authorization":"Bearer "+token}
           probe=os.environ["PROBE_ID"]
           row_id=os.environ["ROW_ID"]
           event_id=int(time.time()*1000)
           payload={"id":event_id,"entity_type":"code_snippet","entity_id":row_id,"operation":"upsert","payload":{"id":row_id,"title":"[CodeVault Sync Probe] "+probe,"language":"Text","tags":["system-probe"],"code":"Three-database read/write probe: "+probe}}
-          response=requests.post(base+"/internal/sync",json={"events":[payload]},auth=auth,timeout=25)
+          response=requests.post(base+"/internal/sync",json={"events":[payload]},headers=headers,timeout=25)
           response.raise_for_status()
           assert response.json().get("accepted")==1, "Cloudflare did not accept the sync event"
           found=None
           for attempt in range(10):
-              response=requests.get(base+"/api/edge/mirror",params={"q":probe},auth=auth,timeout=20)
+              response=requests.get(base+"/api/edge/mirror",params={"q":probe},headers=headers,timeout=20)
               response.raise_for_status()
               data=response.json()
               found=next((x for x in data.get("code_snippets",[]) if probe in x.get("title","")),None)
@@ -81,8 +82,6 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL || secrets.NEON_DATABASE_URL }}
           WORKER_URL: ${{ vars.CLOUDFLARE_WORKER_URL || 'https://codevault-edge.samzthedesigner.workers.dev' }}
-          APP_ACCESS_USERNAME: ${{ secrets.APP_ACCESS_USERNAME || 'owner' }}
-          APP_ACCESS_PASSWORD: ${{ secrets.APP_ACCESS_PASSWORD }}
           ROW_ID: ${{ steps.neon.outputs.row_id }}
         run: |
           python - <<'PY'
@@ -95,9 +94,9 @@ jobs:
               with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
                   with conn.cursor() as cur:
                       cur.execute("DELETE FROM code_snippets WHERE id=%s::uuid", (row_id,))
-          if os.environ.get("APP_ACCESS_PASSWORD"):
+          if os.environ.get("DEVICE_TOKEN"):
               payload={"id":int(time.time()*1000),"entity_type":"code_snippet","entity_id":row_id,"operation":"delete","payload":{"id":row_id}}
-              response=requests.post(os.environ["WORKER_URL"].rstrip("/")+"/internal/sync",json={"events":[payload]},auth=(os.environ.get("APP_ACCESS_USERNAME","owner"),os.environ["APP_ACCESS_PASSWORD"]),timeout=20)
+              response=requests.post(os.environ["WORKER_URL"].rstrip("/")+"/internal/sync",json={"events":[payload]},headers={"Authorization":"Bearer "+os.environ["DEVICE_TOKEN"]},timeout=20)
               response.raise_for_status()
           print("Temporary Neon and D1 synchronization probe cleaned up.")
           PY

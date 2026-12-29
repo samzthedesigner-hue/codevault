@@ -115,7 +115,7 @@ class MainActivity : Activity() {
     val files=neon.optJSONArray("source_files")?:JSONArray()
     for(i in 0 until files.length()){
      val p=files.getJSONObject(i);val id="neon-file-"+p.optString("id")
-     vault.upsertMirror(id,"Neon PostgreSQL","source_file",p.optString("filename",p.optString("path")),p.optString("repository_name")+" · "+p.optString("language"),p.optString("content_preview"),p);saved++
+     vault.upsertMirror(id,"Neon PostgreSQL","source_file",p.optString("filename",p.optString("path")),p.optString("repository_name")+" · "+p.optString("language"),p.optString("content_text",p.optString("content_preview")),p);saved++
     }
     val edge=data?.optJSONObject("cloudflare_d1")?:JSONObject()
     val edgeRepos=edge.optJSONArray("repositories")?:JSONArray()

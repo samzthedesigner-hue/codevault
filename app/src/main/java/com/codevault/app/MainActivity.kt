@@ -176,8 +176,9 @@ class MainActivity : Activity() {
     val preview=TextView(this).apply{text=body.ifBlank{"No text content stored for this record."};textSize=12f;typeface=Typeface.MONOSPACE;setTextColor(Color.rgb(195,222,255));setPadding(dp(8),dp(8),dp(8),dp(8));setBackgroundColor(Color.rgb(4,13,30));maxLines=12}
     card.addView(preview,top(8))
     val actions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
-    actions.addView(button("Copy"){copy(body)},LinearLayout.LayoutParams(0,dp(44),1f))
-    actions.addView(button("Save to notebook"){vault.saveSnippet(null,item.optString("title").take(160).ifBlank{"Saved server record"},item.optString("subtitle").take(60).ifBlank{"Other"},JSONArray(),body.ifBlank{item.optJSONObject("payload")?.toString()?:item.toString()});toast("Record saved into this device SQL notebook")},LinearLayout.LayoutParams(0,dp(44),1f))
+    actions.addView(button("Inspect"){android.app.AlertDialog.Builder(this@MainActivity).setTitle(item.optString("title")).setMessage(item.optJSONObject("payload")?.toString(2)?:body).setPositiveButton("Close",null).show()},LinearLayout.LayoutParams(0,dp(44),1f))
+    actions.addView(button("Copy"){copy(body.ifBlank{item.optJSONObject("payload")?.toString(2)?:item.toString()})},LinearLayout.LayoutParams(0,dp(44),1f))
+    actions.addView(button("Save"){vault.saveSnippet(null,item.optString("title").take(160).ifBlank{"Saved server record"},item.optString("subtitle").take(60).ifBlank{"Other"},JSONArray(),body.ifBlank{item.optJSONObject("payload")?.toString(2)?:item.toString()});toast("Record saved into this device SQL notebook")},LinearLayout.LayoutParams(0,dp(44),1f))
     card.addView(actions,top(8));mirrorList.addView(card,top(10))
    }
   }

@@ -45,7 +45,7 @@ GitHub, GitLab and Codeberg public search/mirroring do not require personal acce
 
 ## Deployment and security
 
-GitHub Actions is the deployment control plane. Provider tokens and database credentials belong in GitHub Actions Secrets. Never commit Render API keys, Cloudflare tokens, Hugging Face tokens, database URLs, passwords or signing material. The production API is protected by HTTP Basic authentication; /health remains available for deployment health checks. The signing key is never committed to this public repository; initial bootstrap keys are held in restricted GitHub Actions artifacts pending migration to GitHub Actions secrets.
+GitHub Actions is the deployment control plane. Provider tokens and database credentials belong in GitHub Actions Secrets. Never commit Render API keys, Cloudflare tokens, Hugging Face tokens, database URLs, passwords or signing material. The production API is protected by HTTP Basic authentication; /health remains available for deployment health checks. The repository is currently public, so the workflow does not commit or publish its private signing key. The first bootstrap APK uses a temporary signing key; make the repository private before retaining a repository-stored key, or move a stable keystore into GitHub Actions secrets before distributing updateable production releases.
 
 ## Licensing
 

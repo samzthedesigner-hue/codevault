@@ -1,4 +1,4 @@
-import os, tempfile, zipfile, shutil, uuid, asyncio
+import os, tempfile, zipfile, shutil, uuid, asyncio, hashlib
 import httpx
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, BackgroundTasks
@@ -86,13 +86,24 @@ async def _run_export(job_id,req):
     try:
         JOBS[job_id]["status"]="mirroring"
         await db.update_job(job_id,status="mirroring")
-        entries=[]
+        entries=[]; total_bytes=0
         for repo in req.repositories:
             try:
-                entries.extend(await download_source_files(repo))
+                found=await download_source_files(repo)
+                for item in found:
+                    total_bytes += int(item.get("size",0))
+                    if total_bytes > settings.max_total_download_bytes: break
+                    entries.append(item)
+                if total_bytes > settings.max_total_download_bytes: break
             except Exception as exc:
                 JOBS[job_id]["warnings"].append(f"{repo.get('full_name','repository')}: {type(exc).__name__}")
-        if not entries: raise ValueError("No supported text source files were found in the selected repositories.")
+        if not entries: raise ValueError("No supported text source files or dataset code samples were found.")
+        unique=[]; seen=set()
+        for item in entries:
+            digest=hashlib.sha256(item.get("content","").encode("utf-8",errors="replace")).hexdigest()
+            if digest not in seen:
+                seen.add(digest); unique.append(item)
+        entries=unique
         JOBS[job_id]["status"]="compiling"
         JOBS[job_id]["total_entries"]=len(entries)
         await db.update_job(job_id,status="compiling",total_entries=len(entries))

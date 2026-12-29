@@ -142,6 +142,16 @@ class MainActivity : Activity() {
       vault.upsertMirror("neon-$kind-"+p.optString("id",p.optString("key")),"Neon PostgreSQL",kind,title,subtitle,p.toString(),p);saved++
      }
     }
+    val serverSnippets=neon.optJSONArray("code_snippets")?:JSONArray()
+    for(i in 0 until serverSnippets.length()){
+     val p=serverSnippets.getJSONObject(i)
+     vault.upsertMirror("neon-code-snippet-"+p.optString("id"),"Neon PostgreSQL","code_snippet",p.optString("title"),p.optString("language"),p.optString("code"),p);saved++
+    }
+    val outbox=neon.optJSONArray("sync_outbox")?:JSONArray()
+    for(i in 0 until outbox.length()){
+     val p=outbox.getJSONObject(i);val title=p.optString("entity_type")+" · "+p.optString("entity_id")
+     vault.upsertMirror("neon-outbox-"+p.optString("id"),"Neon PostgreSQL","sync_outbox",title,p.optString("operation"),p.optJSONObject("payload")?.toString(2)?:p.toString(),p);saved++
+    }
     val edge=data?.optJSONObject("cloudflare_d1")?:JSONObject()
     val edgeRepos=edge.optJSONArray("repositories")?:JSONArray()
     for(i in 0 until edgeRepos.length()){

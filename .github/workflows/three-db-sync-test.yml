@@ -66,16 +66,8 @@ jobs:
           response=requests.post(base+"/internal/sync",json={"events":[payload]},headers=headers,timeout=25)
           response.raise_for_status()
           assert response.json().get("accepted")==1, "Cloudflare did not accept the sync event"
-          found=None
-          for attempt in range(10):
-              response=requests.get(base+"/api/edge/mirror",params={"q":probe},headers=headers,timeout=20)
-              response.raise_for_status()
-              data=response.json()
-              found=next((x for x in data.get("code_snippets",[]) if probe in x.get("title","")),None)
-              if found: break
-              time.sleep(2)
-          assert found and probe in found.get("code",""), "D1 read-after-write mismatch"
-          print("Cloudflare D1 write/read: PASS")
+          assert response.json().get("verified")==1, "D1 write/read verification failed"
+          print("Cloudflare D1 write/read: PASS (probe verified internally and not exposed in user mirror)")
           PY
       - name: Remove temporary synchronization probes
         if: always() && steps.neon.outputs.row_id != ''

@@ -2,8 +2,7 @@ import os, tempfile, zipfile, shutil, uuid, asyncio, hashlib, base64, hmac
 import httpx
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, BackgroundTasks
-from fastapi.responses import HTMLResponse, FileResponse, JSONResponse, Response
-from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 from .providers import search_all
 from .mirror import download_source_files
@@ -12,7 +11,6 @@ from .config import settings
 from . import db
 
 app=FastAPI(title="CodeVault",version="0.1.0",description="Federated open-source source-code discovery and automatic 50-entry PDF archiver.")
-app.mount("/static",StaticFiles(directory="app/static"),name="static")
 JOBS={}
 _sync_task=None
 
@@ -81,9 +79,9 @@ async def shutdown():
         except asyncio.CancelledError: pass
     await db.close()
 
-@app.get("/",response_class=HTMLResponse)
+@app.get("/")
 async def home():
-    return Path("app/static/index.html").read_text(encoding="utf-8")
+    return {"service":"CodeVault API","client":"Android","docs":"/docs"}
 
 @app.get("/health")
 async def health():
@@ -169,3 +167,55 @@ async def download_export(job_id):
         return Response(content=bytes(archive),media_type="application/zip",
                         headers={"Content-Disposition":'attachment; filename="CodeVault_Source_Archives.zip"'})
     raise HTTPException(404,"Completed export archive is unavailable.")
+
+
+class SnippetInput(BaseModel):
+    title: str = Field(min_length=1,max_length=160)
+    language: str = Field(default="Other",max_length=60)
+    tags: list[str] = Field(default_factory=list,max_length=30)
+    code: str = Field(min_length=1,max_length=2_000_000)
+
+@app.get("/api/snippets")
+async def get_snippets(q:str=""):
+    if not db.pool():
+        raise HTTPException(503,"CodeVault database is not connected.")
+    try:
+        return {"snippets":await db.list_snippets(q[:160])}
+    except Exception as exc:
+        raise HTTPException(503,f"Snippet storage unavailable: {type(exc).__name__}")
+
+@app.post("/api/snippets",status_code=201)
+async def create_snippet(item:SnippetInput):
+    if not db.pool():
+        raise HTTPException(503,"CodeVault database is not connected.")
+    try:
+        saved=await db.save_snippet(item.title.strip(),item.language.strip() or "Other",
+                                    [t.strip()[:60] for t in item.tags if t.strip()][:30],item.code)
+        return saved
+    except Exception as exc:
+        raise HTTPException(503,f"Could not save snippet: {type(exc).__name__}")
+
+@app.put("/api/snippets/{snippet_id}")
+async def update_snippet(snippet_id:str,item:SnippetInput):
+    if not db.pool():
+        raise HTTPException(503,"CodeVault database is not connected.")
+    try:
+        saved=await db.save_snippet(item.title.strip(),item.language.strip() or "Other",
+                                    [t.strip()[:60] for t in item.tags if t.strip()][:30],item.code,snippet_id)
+        if not saved: raise HTTPException(404,"Snippet not found.")
+        return saved
+    except HTTPException: raise
+    except Exception as exc:
+        raise HTTPException(400,f"Could not update snippet: {type(exc).__name__}")
+
+@app.delete("/api/snippets/{snippet_id}")
+async def remove_snippet(snippet_id:str):
+    if not db.pool():
+        raise HTTPException(503,"CodeVault database is not connected.")
+    try:
+        if not await db.delete_snippet(snippet_id):
+            raise HTTPException(404,"Snippet not found.")
+        return {"deleted":True,"id":snippet_id}
+    except HTTPException: raise
+    except Exception as exc:
+        raise HTTPException(400,f"Could not delete snippet: {type(exc).__name__}")

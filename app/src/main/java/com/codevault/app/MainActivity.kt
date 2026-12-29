@@ -71,9 +71,9 @@ class MainActivity : Activity() {
   status=label(if(serverConnected)"Server connected · Local SQL vault ready" else "Offline · Local SQL vault ready",12f,muted);root.addView(status,top(12))
   root.addView(label("Code Notebook",18f,white,true),top(24))
   val toolbar=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
-  toolbar.addView(button("+ New snippet"){clearEditor();titleInput.requestFocus()},LinearLayout.LayoutParams(0,dp(46),1f))
-  toolbar.addView(button("Export"){exportSnippets()},LinearLayout.LayoutParams(0,dp(46),1f))
-  toolbar.addView(button("Import"){importSnippets()},LinearLayout.LayoutParams(0,dp(46),1f))
+  toolbar.addView(button("+ New snippet"){clearEditor();titleInput.requestFocus()},LinearLayout.LayoutParams(0,dp(54),1f))
+  toolbar.addView(button("Export"){exportSnippets()},LinearLayout.LayoutParams(0,dp(54),1f))
+  toolbar.addView(button("Import"){importSnippets()},LinearLayout.LayoutParams(0,dp(54),1f))
   root.addView(toolbar,top(10))
   root.addView(button("Clear all snippets"){confirmClearAll()},top(8))
   root.addView(label("Add or edit snippet",13f,muted,true),top(16))
@@ -82,6 +82,7 @@ class MainActivity : Activity() {
   root.addView(titleInput,top(10));root.addView(languageInput,top(8));root.addView(tagsInput,top(8));root.addView(codeInput,top(8))
   root.addView(button("Save snippet"){saveSnippet()},top(10))
   root.addView(button("Clear editor"){clearEditor()},top(8))
+  root.addView(button("Search public code sources"){showSearch()},top(8))
   root.addView(button("Sync the two server databases"){syncServerDatabases()},top(8))
   root.addView(button("Inspect mirrored database records"){showMirror()},top(8))
   root.addView(label("Your saved snippets",19f,white,true),top(28))
@@ -168,6 +169,52 @@ class MainActivity : Activity() {
     }catch(e:Exception){runOnUiThread{status.text="Mirror sync failed";toast("Mirror data error: ${e.message}")}}
    }.start()
   }
+ }
+
+ private fun showSearch(){
+  layout()
+  root.addView(label("PUBLIC CODE SEARCH",22f,white,true),match())
+  root.addView(label("Search across GitHub, GitLab, Hugging Face, Codeberg and Software Heritage. Results are mirrored as metadata; source files are not downloaded.",12f,muted),top(6))
+  val query=input("Search repositories, libraries, datasets or models")
+  val language=input("Language filter (optional, e.g. Python)")
+  root.addView(query,top(14));root.addView(language,top(8))
+  val platforms=listOf("github","gitlab","huggingface","codeberg","software_heritage")
+  val selected=mutableSetOf<String>().apply{addAll(platforms)}
+  val toggles=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+  platforms.forEach{platform->
+   val cb=CheckBox(this).apply{text=platform.replace("_"," ");isChecked=true;setTextColor(white);buttonTintList=android.content.res.ColorStateList.valueOf(blue);setOnCheckedChangeListener{_,checked->if(checked)selected.add(platform) else selected.remove(platform)}}
+   toggles.addView(cb)
+  }
+  root.addView(label("Search sources",13f,muted,true),top(12));root.addView(toggles,top(4))
+  val results=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+  root.addView(results,top(12))
+  root.addView(button("Search all selected sources"){
+   val q=query.text.toString().trim()
+   if(q.length<2){toast("Enter at least two characters");return@button}
+   if(selected.isEmpty()){toast("Select at least one source");return@button}
+   val body=JSONObject().put("query",q).put("language",language.text.toString().trim().ifBlank{"All"}).put("limit",20).put("platforms",JSONArray(selected.toList()))
+   results.removeAllViews();results.addView(label("Searching selected sources…",13f,muted))
+   request("POST","/api/search",body){data,err->
+    results.removeAllViews()
+    if(err!=null){results.addView(label("Search failed: "+err,13f,muted));return@request}
+    val rows=data?.optJSONArray("results")?:JSONArray()
+    results.addView(label(rows.length().toString()+" results · mirrored to Neon; D1 replication queued",12f,blue,true),top(4))
+    for(i in 0 until rows.length()){
+     val item=rows.getJSONObject(i)
+     val card=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(12),dp(12),dp(12));setBackgroundColor(panel)}
+     val name=item.optString("full_name",item.optString("name"))
+     card.addView(label(name,15f,blue,true),match())
+     card.addView(label(item.optString("platform")+" · "+item.optString("kind")+" · "+item.optString("language"),11f,muted),top(4))
+     card.addView(label(item.optString("description").ifBlank{"No description supplied."},12f,white),top(6))
+     val actions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+     actions.addView(button("Inspect"){android.app.AlertDialog.Builder(this@MainActivity).setTitle(name).setMessage(item.toString(2)).setPositiveButton("Close",null).show()},LinearLayout.LayoutParams(0,dp(44),1f))
+     actions.addView(button("Copy link"){copy(item.optString("url"))},LinearLayout.LayoutParams(0,dp(44),1f))
+     actions.addView(button("Save"){vault.upsertMirror("search-"+item.optString("platform")+"-"+item.optString("id"),"Neon PostgreSQL","search_result",name,item.optString("platform")+" · "+item.optString("language"),item.optString("description")+"\n"+item.optString("url"),item);toast("Search result mirrored into this device SQL database")},LinearLayout.LayoutParams(0,dp(44),1f))
+     card.addView(actions,top(8));results.addView(card,top(10))
+    }
+   }
+  },top(14))
+  root.addView(button("Back to notebook"){showNotebook()},top(10))
  }
  private fun showMirror(){
   layout()
@@ -261,8 +308,10 @@ class MainActivity : Activity() {
      if(body!=null){doOutput=true;setRequestProperty("Content-Type","application/json; charset=utf-8");outputStream.use{it.write(body.toString().toByteArray(Charsets.UTF_8))}}
     }
     val code=conn.responseCode;val stream=if(code in 200..299)conn.inputStream else conn.errorStream
-    val text=stream?.bufferedReader()?.use{it.readText()}?:"{}";val json=JSONObject(text)
-    if(code !in 200..299)throw Exception(json.optString("detail","HTTP $code"))
+    val text=stream?.bufferedReader()?.use{it.readText()}?:""
+    val json=if(text.isBlank()) JSONObject() else try{JSONObject(text)}catch(_:Exception){JSONObject().put("detail",text.take(240))}
+    if(code !in 200..299)throw Exception(json.optString("detail","HTTP $code — server returned an empty response"))
+    if(text.isBlank())throw Exception("Server returned an empty response (HTTP $code)")
     runOnUiThread{done(json,null)}
    }catch(e:Exception){runOnUiThread{done(null,e.message?:"Network error")}}finally{conn?.disconnect()}
   }

@@ -10,6 +10,23 @@ android {
   versionName = "1.0.0"
   buildConfigField("String", "API_BASE_URL", "\"https://codevault-web.onrender.com\"")
  }
+ signingConfigs {
+  create("release") {
+   val storeFilePath = System.getenv("CV_KEYSTORE_FILE")
+   if (storeFilePath != null) {
+    storeFile = file(storeFilePath)
+    storePassword = System.getenv("CV_KEYSTORE_PASSWORD")
+    keyAlias = System.getenv("CV_KEY_ALIAS")
+    keyPassword = System.getenv("CV_KEY_PASSWORD")
+   }
+  }
+ }
+ buildTypes {
+  getByName("release") {
+   isMinifyEnabled = false
+   signingConfig = signingConfigs.getByName("release")
+  }
+ }
  buildFeatures { buildConfig = true }
  compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
  kotlinOptions { jvmTarget = "17" }

@@ -15,21 +15,11 @@ JOBS={}
 _sync_task=None
 
 @app.middleware("http")
-async def require_personal_access(request,call_next):
-    if request.url.path=="/health" or settings.app_env.lower()!="production":
+async def pdf_service_only(request,call_next):
+    path=request.url.path
+    if path=="/health" or path.startswith("/api/exports"):
         return await call_next(request)
-    if not settings.app_access_password:
-        return JSONResponse({"detail":"Set APP_ACCESS_PASSWORD in Render before using this personal dashboard."},status_code=503)
-    header=request.headers.get("authorization","")
-    try:
-        scheme,encoded=header.split(" ",1)
-        username,password=base64.b64decode(encoded).decode("utf-8").split(":",1)
-        valid=(scheme.lower()=="basic" and hmac.compare_digest(username,settings.app_access_username) and hmac.compare_digest(password,settings.app_access_password))
-    except Exception:
-        valid=False
-    if not valid:
-        return JSONResponse({"detail":"CodeVault login was rejected. Check the username and app password, then try again."},status_code=401,headers={"WWW-Authenticate":'Basic realm="CodeVault"'})
-    return await call_next(request)
+    return JSONResponse({"detail":"This service only processes PDF exports. Use the Cloudflare CodeVault gateway for all other app features."},status_code=404)
 
 class SearchRequest(BaseModel):
     query:str=Field(default="",max_length=180)
@@ -77,7 +67,6 @@ async def startup():
         await db.connect()
     except Exception as exc:
         app.state.db_error=type(exc).__name__
-    if settings.d1_worker_url and settings.app_access_password and db.pool():
         _sync_task=asyncio.create_task(_sync_outbox_loop())
 
 @app.on_event("shutdown")

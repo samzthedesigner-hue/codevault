@@ -43,12 +43,6 @@ jobs:
           name: codevault-android-apk
           path: app/build/outputs/apk/release/app-release.apk
           retention-days: 30
-      - name: Preserve bootstrap signing key in restricted Actions artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: codevault-bootstrap-signing-key
-          path: ${{ runner.temp }}/codevault-signing/codevault-bootstrap.jks
-          retention-days: 90
       - name: Publish APK as GitHub Release
         uses: softprops/action-gh-release@v2
         with:

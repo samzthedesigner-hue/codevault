@@ -234,11 +234,11 @@ async def catalog_mirror(q:str=""):
     if settings.d1_worker_url:
         try:
             async with httpx.AsyncClient(timeout=12) as client:
-                response=await client.get(settings.d1_worker_url.rstrip("/")+"/api/edge/repositories",
+                response=await client.get(settings.d1_worker_url.rstrip("/")+"/api/edge/mirror",
                                            params={"q":q[:120]})
                 response.raise_for_status()
                 payload=response.json()
-                edge={"repositories":payload.get("results",[]),"available":True}
+                edge={"repositories":payload.get("repositories",[]),"sync_events":payload.get("sync_events",[]),"available":True}
         except Exception:
             edge={"repositories":[],"available":False}
     return {

@@ -396,7 +396,8 @@ class MainActivity : FragmentActivity() {
   val name=item.optString("full_name",item.optString("name"))
   card.addView(label(name,15f,blue,true),match())
   card.addView(label(item.optString("platform")+" · "+item.optString("kind")+" · "+item.optString("language"),11f,muted),top(4))
-  card.addView(label(item.optString("description").ifBlank{"No description supplied."},12f,white),top(6))
+  card.addView(label("Repository description · not source code",10f,blue,true),top(6))
+  card.addView(label(item.optString("description").ifBlank{"No repository description supplied."},12f,white),top(3))
   val selectionKey=item.optString("platform")+":"+item.optString("full_name")
   card.addView(CheckBox(this).apply{text="Include in PDF archive";setTextColor(muted);buttonTintList=android.content.res.ColorStateList.valueOf(blue);isChecked=selectedRepositories.containsKey(selectionKey);setOnCheckedChangeListener{_,checked->if(checked)selectedRepositories[selectionKey]=JSONObject(item.toString()) else selectedRepositories.remove(selectionKey)}},top(4))
   val actions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}

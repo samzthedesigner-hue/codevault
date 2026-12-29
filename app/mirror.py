@@ -33,30 +33,38 @@ def infer_sample_language(row,code):
 async def download_hf_dataset_samples(repo):
     dataset=repo["full_name"]
     headers={"Authorization":f"Bearer {settings.hf_token}"} if settings.hf_token else {}
+    entries=[]
     async with httpx.AsyncClient(timeout=30,follow_redirects=True) as client:
         split_response=await client.get("https://datasets-server.huggingface.co/splits",params={"dataset":dataset},headers=headers)
         split_response.raise_for_status()
         splits=split_response.json().get("splits",[])
-        if not splits: return []
-        split=next((x for x in splits if x.get("split")=="train"),splits[0])
-        config=split["config"]; split_name=split["split"]
-        response=await client.get("https://datasets-server.huggingface.co/rows",params={"dataset":dataset,"config":config,"split":split_name,"offset":0,"length":100},headers=headers)
-        response.raise_for_status()
-        rows=response.json().get("rows",[])
-    entries=[]
-    for item in rows:
-        row=item.get("row",{})
-        candidates=[]
-        for key,value in row.items():
-            if isinstance(value,str) and len(value.strip())>=30 and any(k in key.lower() for k in ("code","source","content","program","solution","completion","text")):
-                candidates.append((key,value))
-        for key,code in candidates:
-            lang=infer_sample_language(row,code)
-            if lang=="Unknown": continue
-            row_idx=item.get("row_idx",len(entries))
-            path=f"dataset:{config}/{split_name}/row-{row_idx}/{key}"
-            entries.append({"path":path,"language":lang,"repository":dataset,"application":repo.get("name",dataset),"platform":"huggingface","repository_url":repo["url"],"source_url":f"https://huggingface.co/datasets/{dataset}/viewer/{config}/{split_name}?row={row_idx}","raw_url":None,"content":code[:settings.max_file_bytes],"size":min(len(code.encode('utf-8')),settings.max_file_bytes),"sha":None,"license":repo.get("license"),"record_kind":"dataset_sample"})
-            if len(entries)>=100: return entries
+        # Inspect multiple configurations/splits instead of silently taking only train.
+        seen_splits=set()
+        for split_info in splits:
+            config=split_info.get("config"); split_name=split_info.get("split")
+            if not config or not split_name or (config,split_name) in seen_splits: continue
+            seen_splits.add((config,split_name))
+            offset=0
+            while offset<500 and len(entries)<500:
+                response=await client.get("https://datasets-server.huggingface.co/rows",
+                    params={"dataset":dataset,"config":config,"split":split_name,"offset":offset,"length":100},headers=headers)
+                if response.status_code in (400,404): break
+                response.raise_for_status()
+                rows=response.json().get("rows",[])
+                if not rows: break
+                for item in rows:
+                    row=item.get("row",{})
+                    for key,code in row.items():
+                        if not isinstance(code,str) or len(code.strip())<30: continue
+                        if not any(k in key.lower() for k in ("code","source","content","program","solution","completion","text")): continue
+                        lang=infer_sample_language(row,code)
+                        if lang=="Unknown": continue
+                        row_idx=item.get("row_idx",offset)
+                        path=f"dataset:{config}/{split_name}/row-{row_idx}/{key}"
+                        entries.append({"path":path,"language":lang,"repository":dataset,"application":repo.get("name",dataset),"platform":"huggingface","repository_url":repo["url"],"source_url":f"https://huggingface.co/datasets/{dataset}/viewer/{config}/{split_name}?row={row_idx}","raw_url":None,"content":code[:settings.max_file_bytes],"size":min(len(code.encode('utf-8')),settings.max_file_bytes),"sha":None,"license":repo.get("license"),"record_kind":"dataset_sample"})
+                        if len(entries)>=500: return entries
+                offset+=len(rows)
+                if len(rows)<100: break
     return entries
 
 async def list_repository_files(repo):

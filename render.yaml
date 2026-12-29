@@ -31,5 +31,7 @@ services:
         sync: false
       - key: SYNC_SECRET
         sync: false
+      - key: APP_ACCESS_USERNAME
+        value: owner
       - key: APP_ACCESS_PASSWORD
         sync: false

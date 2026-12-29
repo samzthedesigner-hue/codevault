@@ -17,6 +17,10 @@ export default {
           const p=e.payload;
           statements.push(env.DB.prepare("INSERT INTO repository_projection(id,platform,full_name,name,description,html_url,primary_language,stars,updated_at) VALUES(?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(id) DO UPDATE SET description=excluded.description,html_url=excluded.html_url,primary_language=excluded.primary_language,stars=excluded.stars,updated_at=CURRENT_TIMESTAMP").bind(String(p.id??e.entity_id),String(p.platform??""),String(p.full_name??""),String(p.name??""),String(p.description??""),String(p.html_url??""),String(p.primary_language??"Unknown"),Number(p.stars??0)));
         }
+        if(e.entity_type==="code_snippet"&&e.operation==="upsert"){
+          const p=e.payload;
+          statements.push(env.DB.prepare("INSERT INTO code_snippet_projection(id,title,language,tags,code,updated_at) VALUES(?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(id) DO UPDATE SET title=excluded.title,language=excluded.language,tags=excluded.tags,code=excluded.code,updated_at=CURRENT_TIMESTAMP").bind(String(p.id??e.entity_id),String(p.title??"Saved code"),String(p.language??"Other"),JSON.stringify(p.tags??[]),String(p.code??"")));
+        }
       }
       if(statements.length)await env.DB.batch(statements);
       return json({accepted:events.length});

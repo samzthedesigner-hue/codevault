@@ -24,7 +24,8 @@ Open http://127.0.0.1:8000.
 
 Set secrets in hosting-provider secret storage, never in Git:
 - DATABASE_URL: Neon PostgreSQL connection string.
-- APP_ACCESS_USERNAME and APP_ACCESS_PASSWORD: required by the production container to protect the personal dashboard.\n- APP_SIGNING_KEY: reserved for signed sessions/download manifests; keep it in Render secret storage, never Git.
+- APP_ACCESS_USERNAME and APP_ACCESS_PASSWORD: required by the production container to protect the personal dashboard.
+- APP_SIGNING_KEY: reserved for signed sessions/download manifests; keep it in Render secret storage, never Git.
 - GITHUB_TOKEN, GITLAB_TOKEN, HF_TOKEN, CODEBERG_TOKEN: optional provider tokens.
 - CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, D1_DATABASE_ID: owner-configured.
 
@@ -35,9 +36,11 @@ CI creates a short-lived test signing key in the runner's temporary directory an
 ## Current implementation status
 
 - Federated repository and Hugging Face dataset/model discovery is implemented.
-- Selected repository source-file discovery and mixed-language 50-entry PDF batching are implemented for GitHub, GitLab, Codeberg and Hugging Face repository trees.\n- Hugging Face dataset export reads up to 100 rows from supported Dataset Viewer splits and extracts code-bearing fields; this uses the official rows API and falls back to repository-file scanning when the viewer cannot serve the dataset.
+- Selected repository source-file discovery and mixed-language 50-entry PDF batching are implemented for GitHub, GitLab, Codeberg and Hugging Face repository trees.
+- Hugging Face dataset export reads up to 100 rows from supported Dataset Viewer splits and extracts code-bearing fields; this uses the official rows API and falls back to repository-file scanning when the viewer cannot serve the dataset.
 - A minimal dashboard, ZIP download, health endpoint and CI workflow are present.
-- Neon schema and connection integration are present; configure DATABASE_URL in Render before persistent job and discovery records become active.\n- Production HTTP Basic access protection is enabled; APP_ACCESS_PASSWORD must be set in Render before the dashboard routes are served.
+- Neon schema and connection integration are present; configure DATABASE_URL in Render before persistent job and discovery records become active.
+- Production HTTP Basic access protection is enabled; APP_ACCESS_PASSWORD must be set in Render before the dashboard routes are served.
 - Cloudflare Worker/D1 schema scaffolding is present; create the D1 database and add its ID/token/account ID before deploying the edge Worker.
 - Hugging Face dataset rows are sampled through the Dataset Viewer where Parquet exports are available; gated/private datasets still require a user token and unsupported datasets may not expose rows.
 - Search providers and upstream APIs have rate limits; Software Heritage archive snapshot file extraction is not yet implemented.

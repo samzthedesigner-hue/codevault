@@ -19,3 +19,14 @@ CREATE TABLE IF NOT EXISTS repository_projection (
   updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_repo_projection_search ON repository_projection(platform, primary_language, stars);
+
+CREATE TABLE IF NOT EXISTS code_snippet_projection (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  language TEXT NOT NULL DEFAULT 'Other',
+  tags TEXT NOT NULL DEFAULT '[]',
+  code TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_code_snippet_language ON code_snippet_projection(language, updated_at);
+CREATE INDEX IF NOT EXISTS idx_code_snippet_title ON code_snippet_projection(title);

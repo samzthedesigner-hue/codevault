@@ -5,7 +5,10 @@ _pool=None
 async def connect():
     global _pool
     if settings.database_url:
-        _pool=await asyncpg.create_pool(settings.database_url,ssl="require",min_size=1,max_size=5,command_timeout=15)
+        _pool=await asyncpg.create_pool(settings.database_url,ssl="require",min_size=1,max_size=5,command_timeout=30)
+        async with _pool.acquire() as conn:
+            await conn.execute("ALTER TABLE export_jobs ADD COLUMN IF NOT EXISTS archive_bytes BYTEA")
+            await conn.execute("ALTER TABLE export_jobs ADD COLUMN IF NOT EXISTS warnings JSONB NOT NULL DEFAULT '[]'::jsonb")
 async def close():
     global _pool
     if _pool:
@@ -75,3 +78,54 @@ async def mark_outbox_failed(ids,error):
     if not _pool or not ids: return
     async with _pool.acquire() as conn:
         await conn.execute("UPDATE sync_outbox SET attempts=attempts+1,last_error=$2 WHERE id=ANY($1::bigint[])",ids,str(error)[:500])
+
+
+async def save_export_archive(job_id, archive_bytes, warnings=None):
+    if not _pool: return
+    import json
+    async with _pool.acquire() as conn:
+        await conn.execute(
+            "UPDATE export_jobs SET archive_bytes=$2, warnings=$3::jsonb WHERE id=$1::uuid",
+            job_id, archive_bytes, json.dumps(warnings or [])
+        )
+
+async def get_job(job_id):
+    if not _pool: return None
+    async with _pool.acquire() as conn:
+        row=await conn.fetchrow("""
+            SELECT id::text,status,batch_size,total_entries,total_pdfs,processed_entries,
+                   error,warnings,created_at,started_at,completed_at,
+                   (archive_bytes IS NOT NULL) AS has_archive
+            FROM export_jobs WHERE id=$1::uuid
+        """,job_id)
+    if not row: return None
+    result=dict(row)
+    if not isinstance(result.get("warnings"),list):
+        result["warnings"]=__import__("json").loads(result["warnings"] or "[]")
+    for key in ("created_at","started_at","completed_at"):
+        if result.get(key): result[key]=result[key].isoformat()
+    return result
+
+async def list_jobs(limit=50):
+    if not _pool: return []
+    async with _pool.acquire() as conn:
+        rows=await conn.fetch("""
+            SELECT id::text,status,batch_size,total_entries,total_pdfs,processed_entries,
+                   error,warnings,created_at,started_at,completed_at,
+                   (archive_bytes IS NOT NULL) AS has_archive
+            FROM export_jobs ORDER BY created_at DESC LIMIT $1
+        """,max(1,min(int(limit),100)))
+    output=[]
+    for row in rows:
+        item=dict(row)
+        if not isinstance(item.get("warnings"),list):
+            item["warnings"]=__import__("json").loads(item["warnings"] or "[]")
+        for key in ("created_at","started_at","completed_at"):
+            if item.get(key): item[key]=item[key].isoformat()
+        output.append(item)
+    return output
+
+async def get_export_archive(job_id):
+    if not _pool: return None
+    async with _pool.acquire() as conn:
+        return await conn.fetchval("SELECT archive_bytes FROM export_jobs WHERE id=$1::uuid",job_id)

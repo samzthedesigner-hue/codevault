@@ -1,10 +1,11 @@
 # CodeVault
 
-A personal, federated open-source application-source discovery and archiving workspace.
+A native Android application for personal code snippets plus federated open-source source discovery and archiving. The app UI is Android-only; the backend exposes API endpoints, not a browser dashboard.
 
 ## Architecture
 
-- **Render:** FastAPI application, repository inspection, source mirroring, PDF compilation and ZIP delivery.
+- **Android:** native Kotlin app distributed as a signed APK through GitHub Releases. The Code Notebook Vault supports create, edit, search, delete and copy operations.
+- **Render:** FastAPI API, repository inspection, source mirroring, PDF compilation and ZIP delivery.
 - **Neon PostgreSQL:** primary application database for repositories, source-file metadata, collections, export history and the transactional sync outbox. Completed ZIP archives are persisted in PostgreSQL so downloads survive a Render restart.
 - **Cloudflare Workers + D1:** edge API and derived repository read model. D1 is not the primary write database.
 - **Public source providers:** GitHub, GitLab, Codeberg and Software Heritage use their public interfaces without personal access tokens. Hugging Face discovery and authorized/gated dataset access can use an HF token.
@@ -29,22 +30,22 @@ Hugging Face dataset extraction scans supported Dataset Viewer configurations an
     cp .env.example .env
     uvicorn app.main:app --reload
 
-Open http://127.0.0.1:8000.
+The backend serves JSON APIs. Install the Android APK from GitHub Releases to use CodeVault.
 
 ## Runtime configuration
 
 Set secrets in provider secret storage; never commit secret values:
 - DATABASE_URL: Neon PostgreSQL connection string.
-- HF_TOKEN: optional Hugging Face token for gated/private datasets you are authorized to access.
+- HF_ACCESS_TOKEN: optional Hugging Face token for gated/private datasets you are authorized to access.
 - D1_WORKER_URL: deployed Cloudflare Worker URL.
 - SYNC_SECRET: shared secret used by Render's transactional outbox sync and the Cloudflare Worker.
-- APP_ACCESS_USERNAME and APP_ACCESS_PASSWORD: personal dashboard HTTP Basic authentication.
+- APP_ACCESS_USERNAME and APP_ACCESS_PASSWORD: private Android-app API authentication.
 
 GitHub, GitLab and Codeberg public search/mirroring do not require personal access tokens. Cloudflare deployment credentials belong in GitHub Actions, not the Render runtime.
 
 ## Deployment and security
 
-GitHub Actions is the deployment control plane. Provider tokens and database credentials belong in GitHub Actions Secrets. Never commit Render API keys, Cloudflare tokens, Hugging Face tokens, database URLs, passwords or signing material. The production dashboard is protected by HTTP Basic authentication; /health remains available for deployment health checks.
+GitHub Actions is the deployment control plane. Provider tokens and database credentials belong in GitHub Actions Secrets. Never commit Render API keys, Cloudflare tokens, Hugging Face tokens, database URLs, passwords or signing material. The production API is protected by HTTP Basic authentication; /health remains available for deployment health checks. The signing key is never committed to this public repository; initial bootstrap keys are held in restricted GitHub Actions artifacts pending migration to GitHub Actions secrets.
 
 ## Licensing
 

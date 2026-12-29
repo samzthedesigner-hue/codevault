@@ -1,0 +1,28 @@
+name: CodeVault CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt pytest
+      - run: python -m compileall -q app
+      - run: pytest -q
+      - name: Generate temporary CI signing key
+        run: |
+          mkdir -p "$RUNNER_TEMP/codevault-signing"
+          openssl rand -out "$RUNNER_TEMP/codevault-signing/test-signing.key" 48
+          chmod 600 "$RUNNER_TEMP/codevault-signing/test-signing.key"
+          test -s "$RUNNER_TEMP/codevault-signing/test-signing.key"
+          rm -rf "$RUNNER_TEMP/codevault-signing"

@@ -295,12 +295,9 @@ class MainActivity : FragmentActivity() {
     val serverSnippets=neon.optJSONArray("code_snippets")?:JSONArray()
     for(i in 0 until serverSnippets.length()){
      val p=serverSnippets.getJSONObject(i)
+     val tags=p.optJSONArray("tags")?:JSONArray()
+     if(p.optString("title").startsWith("[CodeVault Sync Probe]")||tags.toString().contains("system-probe"))continue
      vault.upsertMirror("neon-code-snippet-"+p.optString("id"),"Neon PostgreSQL","code_snippet",p.optString("title"),p.optString("language"),p.optString("code"),p);saved++
-    }
-    val outbox=neon.optJSONArray("sync_outbox")?:JSONArray()
-    for(i in 0 until outbox.length()){
-     val p=outbox.getJSONObject(i);val title=p.optString("entity_type")+" · "+p.optString("entity_id")
-     vault.upsertMirror("neon-outbox-"+p.optString("id"),"Neon PostgreSQL","sync_outbox",title,p.optString("operation"),p.optJSONObject("payload")?.toString(2)?:p.toString(),p);saved++
     }
     val edge=data?.optJSONObject("cloudflare_d1")?:JSONObject()
     val edgeRepos=edge.optJSONArray("repositories")?:JSONArray()
@@ -308,14 +305,11 @@ class MainActivity : FragmentActivity() {
      val p=edgeRepos.getJSONObject(i);val id="d1-repo-"+p.optString("id")
      vault.upsertMirror(id,"Cloudflare D1","repository",p.optString("full_name"),p.optString("primary_language"),p.optString("description"),p);saved++
     }
-    val events=edge.optJSONArray("sync_events")?:JSONArray()
-    for(i in 0 until events.length()){
-     val p=events.getJSONObject(i);val title=p.optString("entity_type")+" · "+p.optString("entity_id")
-     vault.upsertMirror("d1-event-"+p.optString("event_id"),"Cloudflare D1","sync_event",title,p.optString("operation"),p.optString("payload",p.toString()),p);saved++
-    }
     val edgeSnippets=edge.optJSONArray("code_snippets")?:JSONArray()
     for(i in 0 until edgeSnippets.length()){
      val p=edgeSnippets.getJSONObject(i)
+     val tags=p.optJSONArray("tags")?:JSONArray()
+     if(p.optString("title").startsWith("[CodeVault Sync Probe]")||tags.toString().contains("system-probe"))continue
      vault.upsertMirror("d1-code-snippet-"+p.optString("id"),"Cloudflare D1","code_snippet",p.optString("title"),p.optString("language"),p.optString("code"),p);saved++
     }
     runOnUiThread{val edgeReady=edge.optBoolean("available",false);status.text="$saved records mirrored · Neon connected · Cloudflare D1 "+if(edgeReady)"connected" else "not connected";toast(if(edgeReady)"Neon and Cloudflare D1 mirrored locally" else "Neon mirrored; Cloudflare D1 is not connected yet")}
@@ -407,7 +401,7 @@ class MainActivity : FragmentActivity() {
   val actions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
   actions.addView(button("Inspect"){android.app.AlertDialog.Builder(this@MainActivity).setTitle(name).setMessage(item.toString(2)).setPositiveButton("Close",null).show()},LinearLayout.LayoutParams(0,dp(44),1f))
   actions.addView(button("Copy link"){copy(item.optString("url"))},LinearLayout.LayoutParams(0,dp(44),1f))
-  actions.addView(button("Save"){vault.upsertMirror("search-"+item.optString("platform")+"-"+item.optString("id"),"Neon PostgreSQL","search_result",name,item.optString("platform")+" · "+item.optString("language"),item.optString("description")+"\n"+item.optString("url"),item);toast("Search result mirrored into this device SQL database")},LinearLayout.LayoutParams(0,dp(44),1f))
+  actions.addView(button("Bookmark"){vault.upsertMirror("search-"+item.optString("platform")+"-"+item.optString("id"),"Neon PostgreSQL","repository_bookmark",name,item.optString("platform")+" · "+item.optString("language"),item.optString("description")+"\n"+item.optString("url"),item);toast("Repository bookmarked locally; browse files to save actual source code")},LinearLayout.LayoutParams(0,dp(44),1f))
   card.addView(actions,top(8))
   if(item.optString("platform")!="software_heritage")card.addView(button("Browse files and source code"){browseRepositoryFiles(item)},top(6))
   results.addView(card,top(10))

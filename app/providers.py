@@ -75,9 +75,10 @@ async def search_all(query, language="All", limit=10, platforms=None):
         tasks=[]
         if "github" in selected: tasks.append(search_github(client,query,language,limit))
         if "gitlab" in selected: tasks.append(search_gitlab(client,query,language,limit))
-        if "huggingface" in selected: tasks.append(search_huggingface(client,query,language,limit))
-        if "codeberg" in selected: tasks.append(search_codeberg(client,query,language,limit))
-        if "software_heritage" in selected: tasks.append(search_software_heritage(client,query,language,limit))
+        term,lang=_language_filter(query,language)
+        if "huggingface" in selected: tasks.append(search_huggingface(client,term or lang,lang,limit))
+        if "codeberg" in selected: tasks.append(search_codeberg(client,term,lang,limit))
+        if "software_heritage" in selected and term: tasks.append(search_software_heritage(client,term,lang,limit))
         results=await asyncio.gather(*tasks,return_exceptions=True)
     merged=[]
     for group in results:

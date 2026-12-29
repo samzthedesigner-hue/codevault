@@ -1,0 +1,41 @@
+name: Configure CodeVault Render Runtime
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "render.yaml"
+      - ".github/workflows/deploy-render.yml"
+permissions:
+  contents: read
+jobs:
+  configure:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Push repository secrets to Render runtime
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL || secrets.NEON_DATABASE_URL }}
+          HF_ACCESS_TOKEN: ${{ secrets.HF_ACCESS_TOKEN }}
+          D1_WORKER_URL: ${{ secrets.D1_WORKER_URL || secrets.CLOUDFLARE_WORKER_URL }}
+          SYNC_SECRET: ${{ secrets.SYNC_SECRET }}
+        run: |
+          set -euo pipefail
+          if [ -z "$RENDER_API_KEY" ]; then echo "RENDER_API_KEY is missing"; exit 1; fi
+          payload="$(jq -n \
+            --arg db "$DATABASE_URL" \
+            --arg hf "$HF_ACCESS_TOKEN" \
+            --arg worker "$D1_WORKER_URL" \
+            --arg sync "$SYNC_SECRET" \
+            '[{key:"DATABASE_URL",value:$db},{key:"HF_ACCESS_TOKEN",value:$hf},{key:"D1_WORKER_URL",value:$worker},{key:"SYNC_SECRET",value:$sync},{key:"APP_ENV",value:"production"}] | map(select(.value != ""))')"
+          if [ "$(echo "$payload" | jq 'length')" -lt 2 ]; then
+            echo "No runtime secrets were supplied; refusing to deploy an unconfigured service."
+            exit 1
+          fi
+          curl --fail-with-body --silent --show-error \
+            -X PUT "https://api.render.com/v1/services/srv-dcppo18ae00c739et47g/env-vars" \
+            -H "Authorization: Bearer $RENDER_API_KEY" \
+            -H "Content-Type: application/json" \
+            --data "$payload" > "$RUNNER_TEMP/render-env-update.json"
+          echo "Render environment updated. Render will deploy the latest main commit."

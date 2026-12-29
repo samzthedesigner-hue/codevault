@@ -16,13 +16,11 @@ async def _get_json(client, url, headers=None, params=None):
 
 async def search_github(client, query, language, limit):
     q = query + (f" language:{language}" if language and language != "All" else "")
-    headers = {"Authorization":f"Bearer {settings.github_token}"} if settings.github_token else {}
-    data = await _get_json(client, "https://api.github.com/search/repositories", headers, {"q":q,"per_page":limit,"sort":"stars"})
+    data = await _get_json(client, "https://api.github.com/search/repositories", None, {"q":q,"per_page":limit,"sort":"stars"})
     return [{"platform":"github","kind":"repository","id":str(x["id"]),"name":x["name"],"full_name":x["full_name"],"description":x.get("description") or "","url":x["html_url"],"clone_url":x["clone_url"],"default_branch":x.get("default_branch","main"),"language":x.get("language") or "Unknown","stars":x.get("stargazers_count",0),"license":(x.get("license") or {}).get("spdx_id")} for x in (data or {}).get("items",[])]
 
 async def search_gitlab(client, query, language, limit):
-    headers = {"PRIVATE-TOKEN":settings.gitlab_token} if settings.gitlab_token else {}
-    data = await _get_json(client, "https://gitlab.com/api/v4/projects", headers, {"search":query,"visibility":"public","simple":"true","per_page":limit,"order_by":"star_count"})
+    data = await _get_json(client, "https://gitlab.com/api/v4/projects", None, {"search":query,"visibility":"public","simple":"true","per_page":limit,"order_by":"star_count"})
     return [{"platform":"gitlab","kind":"repository","id":str(x["id"]),"name":x["name"],"full_name":x["path_with_namespace"],"description":x.get("description") or "","url":x["web_url"],"clone_url":x.get("http_url_to_repo"),"default_branch":x.get("default_branch") or "main","language":"Unknown","stars":x.get("star_count",0),"license":None} for x in (data or [])]
 
 async def search_huggingface(client, query, language, limit):

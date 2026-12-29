@@ -11,19 +11,13 @@ services:
         sync: false
       - key: APP_SIGNING_KEY
         sync: false
-      - key: GITHUB_TOKEN
         sync: false
-      - key: GITLAB_TOKEN
         sync: false
       - key: HF_TOKEN
         sync: false
-      - key: CODEBERG_TOKEN
         sync: false
-      - key: CLOUDFLARE_API_TOKEN
         sync: false
-      - key: CLOUDFLARE_ACCOUNT_ID
         sync: false
-      - key: D1_DATABASE_ID
         sync: false
       - key: D1_API_URL
         sync: false

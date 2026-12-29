@@ -11,7 +11,7 @@ android {
   targetSdk = 35
   versionCode = buildNumber
   versionName = "1.0.$buildNumber"
-  buildConfigField("String", "API_BASE_URL", "\"https://codevault-web.onrender.com\"")
+  buildConfigField("String", "API_BASE_URL", "\"https://codevault-edge.samzthedesigner.workers.dev\"")
  }
  signingConfigs {
   create("release") {

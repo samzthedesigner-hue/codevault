@@ -33,7 +33,7 @@ async def list_snippets(query=""):
     if not _pool: raise RuntimeError("Database is not connected")
     async with _pool.acquire() as conn:
         rows=await conn.fetch("""
-            SELECT id::text,title,language,tags,code,created_at,updated_at
+            SELECT id::text,title,language,tags,LEFT(code,1200) AS code,length(code) AS code_size,(length(code)>1200) AS code_truncated,created_at,updated_at
             FROM code_snippets
             WHERE $1='' OR title ILIKE '%'||$1||'%' OR language ILIKE '%'||$1||'%'
                OR EXISTS (SELECT 1 FROM unnest(tags) t WHERE t ILIKE '%'||$1||'%')
@@ -182,53 +182,54 @@ async def get_export_archive(job_id):
         return await conn.fetchval("SELECT archive_bytes FROM export_jobs WHERE id=$1::uuid",job_id)
 
 
-async def list_catalog(query=""):
+async def list_catalog(query="", limit=100):
     if not _pool: raise RuntimeError("Database is not connected")
     q=query.strip()
+    limit=max(1,min(int(limit),200))
     async with _pool.acquire() as conn:
         repos=await conn.fetch("""
             SELECT id::text,platform,full_name,name,description,html_url,primary_language,stars,license_spdx
             FROM repositories
             WHERE $1='' OR full_name ILIKE '%'||$1||'%' OR description ILIKE '%'||$1||'%'
                OR COALESCE(primary_language,'') ILIKE '%'||$1||'%'
-            ORDER BY updated_at DESC LIMIT 500
-        """,q)
+            ORDER BY updated_at DESC LIMIT $2
+        """,q,limit)
         files=await conn.fetch("""
             SELECT id::text,platform,repository_name,path,filename,language,extension,size_bytes,sha,
-                   raw_url,source_url,record_kind,content_preview,content_text,discovered_at
+                   raw_url,source_url,record_kind,LEFT(COALESCE(content_preview,''),500) AS content_preview,discovered_at
             FROM source_files
             WHERE $1='' OR repository_name ILIKE '%'||$1||'%' OR path ILIKE '%'||$1||'%'
                OR language ILIKE '%'||$1||'%'
-            ORDER BY discovered_at DESC LIMIT 500
-        """,q)
-        collections=await conn.fetch("SELECT id::text,name,status,created_at,updated_at FROM collections WHERE $1='' OR name ILIKE '%'||$1||'%' ORDER BY updated_at DESC LIMIT 250",q)
+            ORDER BY discovered_at DESC LIMIT $2
+        """,q,limit)
+        collections=await conn.fetch("SELECT id::text,name,status,created_at,updated_at FROM collections WHERE $1='' OR name ILIKE '%'||$1||'%' ORDER BY updated_at DESC LIMIT $2",q,limit)
         collection_items=await conn.fetch("""
             SELECT id::text,collection_id::text,source_file_id::text,platform,repository_name,path,language,
                    source_url,raw_url,record_kind,position,created_at
             FROM collection_items WHERE $1='' OR repository_name ILIKE '%'||$1||'%' OR path ILIKE '%'||$1||'%'
                OR language ILIKE '%'||$1||'%'
-            ORDER BY created_at DESC LIMIT 500
-        """,q)
+            ORDER BY created_at DESC LIMIT $2
+        """,q,limit)
         export_jobs=await conn.fetch("""
             SELECT id::text,collection_id::text,status,batch_size,total_entries,total_pdfs,processed_entries,
                    error,options,warnings,created_at,started_at,completed_at,(archive_bytes IS NOT NULL) AS has_archive
             FROM export_jobs WHERE $1='' OR status ILIKE '%'||$1||'%' OR id::text ILIKE '%'||$1||'%'
-            ORDER BY created_at DESC LIMIT 250
-        """,q)
+            ORDER BY created_at DESC LIMIT $2
+        """,q,limit)
         export_files=await conn.fetch("""
             SELECT id::text,job_id::text,batch_number,entry_start,entry_end,file_name,storage_key,file_size,sha256,created_at
             FROM export_files WHERE $1='' OR file_name ILIKE '%'||$1||'%' OR job_id::text ILIKE '%'||$1||'%'
-            ORDER BY created_at DESC LIMIT 500
-        """,q)
+            ORDER BY created_at DESC LIMIT $2
+        """,q,limit)
         app_meta=await conn.fetch("SELECT key,value,updated_at FROM app_meta WHERE $1='' OR key ILIKE '%'||$1||'%' ORDER BY updated_at DESC LIMIT 100",q)
         code_snippets=await conn.fetch("""
             SELECT id::text,title,language,tags,code,created_at,updated_at
             FROM code_snippets WHERE $1='' OR title ILIKE '%'||$1||'%' OR language ILIKE '%'||$1||'%'
                OR code ILIKE '%'||$1||'%'
-            ORDER BY updated_at DESC LIMIT 500
-        """,q)
+            ORDER BY updated_at DESC LIMIT $2
+        """,q,limit)
         sync_outbox=await conn.fetch("""
-            SELECT id::text,entity_type,entity_id,operation,payload,created_at,delivered_at,attempts,last_error
+            SELECT id::text,entity_type,entity_id,operation,LEFT(payload::text,500) AS payload_preview,created_at,delivered_at,attempts,last_error
             FROM sync_outbox WHERE $1='' OR entity_type ILIKE '%'||$1||'%' OR entity_id ILIKE '%'||$1||'%'
                OR operation ILIKE '%'||$1||'%' OR payload::text ILIKE '%'||$1||'%'
             ORDER BY created_at DESC LIMIT 500

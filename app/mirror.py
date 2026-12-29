@@ -171,6 +171,21 @@ async def download_software_heritage(repo):
                 except httpx.HTTPError:return None
         return [item for item in await asyncio.gather(*(fetch(item) for item in files)) if item]
 
+def extract_notebook_source(raw):
+    import json
+    notebook=json.loads(raw.decode("utf-8",errors="replace"))
+    metadata=notebook.get("metadata") or {}
+    kernelspec=metadata.get("kernelspec") or {}
+    language=(kernelspec.get("language") or (metadata.get("language_info") or {}).get("name") or "python").lower()
+    language=LANG_HINTS.get(language,language.title())
+    chunks=[]
+    for number,cell in enumerate(notebook.get("cells",[]),1):
+        if cell.get("cell_type")!="code": continue
+        source=cell.get("source","")
+        if isinstance(source,list): source="".join(source)
+        if source.strip(): chunks.append(f"# Cell {number}\\n{source}")
+    return language,"\\n\\n".join(chunks) if chunks else "# Notebook contains no code cells."
+
 async def download_source_files(repo):
     if repo["platform"]=="software_heritage":
         return await download_software_heritage(repo)
@@ -199,7 +214,12 @@ async def download_source_files(repo):
                     if r.status_code!=200: return None
                     raw=r.content
                     if len(raw)>settings.max_file_bytes: return None
-                    return {**item,"content":raw.decode("utf-8",errors="replace"),"size":len(raw)}
+                    content=raw.decode("utf-8",errors="replace")
+                    language=item["language"]
+                    if item["path"].lower().endswith(".ipynb"):
+                        try: language,content=extract_notebook_source(raw)
+                        except (ValueError,TypeError): return None
+                    return {**item,"language":language,"content":content,"size":len(raw)}
                 except httpx.HTTPError: return None
         for item in await asyncio.gather(*(fetch(x) for x in candidates)):
             if item:

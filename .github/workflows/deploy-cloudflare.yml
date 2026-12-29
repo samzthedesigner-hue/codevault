@@ -83,3 +83,29 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx wrangler deploy
+      - name: Smoke-test Cloudflare app and PDF gateway
+        env:
+          WORKER_URL: https://codevault-edge.samzthedesigner.workers.dev
+          APP_ACCESS_USERNAME: ${{ secrets.APP_ACCESS_USERNAME || 'owner' }}
+          APP_ACCESS_PASSWORD: ${{ secrets.APP_ACCESS_PASSWORD }}
+        run: |
+          set -euo pipefail
+          python -m pip install --quiet requests
+          python - <<'PY'
+          import os, requests, uuid, time
+          base=os.environ["WORKER_URL"].rstrip("/")
+          auth=(os.environ["APP_ACCESS_USERNAME"],os.environ["APP_ACCESS_PASSWORD"])
+          health=requests.get(base+"/health",timeout=20); health.raise_for_status()
+          assert health.json().get("edge")=="cloudflare"
+          for path in ("/api/catalog","/api/snippets","/api/diagnostics/database"):
+              response=requests.get(base+path,auth=auth,timeout=45); response.raise_for_status()
+          marker="CI smoke "+str(uuid.uuid4())
+          created=requests.post(base+"/api/snippets",auth=auth,json={"title":marker,"language":"Text","tags":["ci-smoke"],"code":marker},timeout=30)
+          created.raise_for_status(); item=created.json()
+          read=requests.get(base+"/api/snippets",auth=auth,params={"q":marker},timeout=30); read.raise_for_status()
+          assert any(x.get("id")==item["id"] for x in read.json().get("snippets",[]))
+          deleted=requests.delete(base+"/api/snippets/"+item["id"],auth=auth,timeout=30); deleted.raise_for_status()
+          pdf=requests.get(base+"/api/pdf/health",timeout=60)
+          assert pdf.status_code==200, "Cloudflare could not reach the Render PDF processor"
+          print("Cloudflare auth/catalog/snippets/Neon-D1 diagnostics/PDF gateway: PASS")
+          PY

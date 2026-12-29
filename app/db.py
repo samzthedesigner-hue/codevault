@@ -9,12 +9,65 @@ async def connect():
         async with _pool.acquire() as conn:
             await conn.execute("ALTER TABLE export_jobs ADD COLUMN IF NOT EXISTS archive_bytes BYTEA")
             await conn.execute("ALTER TABLE export_jobs ADD COLUMN IF NOT EXISTS warnings JSONB NOT NULL DEFAULT '[]'::jsonb")
+            await conn.execute("""
+                CREATE TABLE IF NOT EXISTS code_snippets (
+                    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                    title TEXT NOT NULL CHECK (length(trim(title)) BETWEEN 1 AND 160),
+                    language TEXT NOT NULL DEFAULT 'Other',
+                    tags TEXT[] NOT NULL DEFAULT '{}',
+                    code TEXT NOT NULL CHECK (length(code) BETWEEN 1 AND 2000000),
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                )
+            """)
+            await conn.execute("CREATE INDEX IF NOT EXISTS code_snippets_updated_idx ON code_snippets(updated_at DESC)")
 async def close():
     global _pool
     if _pool:
         await _pool.close()
         _pool=None
 def pool(): return _pool
+
+async def list_snippets(query=""):
+    if not _pool: raise RuntimeError("Database is not connected")
+    async with _pool.acquire() as conn:
+        rows=await conn.fetch("""
+            SELECT id::text,title,language,tags,code,created_at,updated_at
+            FROM code_snippets
+            WHERE $1='' OR title ILIKE '%'||$1||'%' OR language ILIKE '%'||$1||'%'
+               OR EXISTS (SELECT 1 FROM unnest(tags) t WHERE t ILIKE '%'||$1||'%')
+            ORDER BY updated_at DESC LIMIT 500
+        """,query.strip())
+    return [dict(r) | {"created_at":r["created_at"].isoformat(),"updated_at":r["updated_at"].isoformat()} for r in rows]
+
+async def get_snippet(snippet_id):
+    if not _pool: raise RuntimeError("Database is not connected")
+    async with _pool.acquire() as conn:
+        row=await conn.fetchrow("SELECT id::text,title,language,tags,code,created_at,updated_at FROM code_snippets WHERE id=$1::uuid",snippet_id)
+    if not row: return None
+    return dict(row) | {"created_at":row["created_at"].isoformat(),"updated_at":row["updated_at"].isoformat()}
+
+async def save_snippet(title,language,tags,code,snippet_id=None):
+    if not _pool: raise RuntimeError("Database is not connected")
+    async with _pool.acquire() as conn:
+        if snippet_id:
+            row=await conn.fetchrow("""
+                UPDATE code_snippets SET title=$2,language=$3,tags=$4,code=$5,updated_at=now()
+                WHERE id=$1::uuid RETURNING id::text,title,language,tags,code,created_at,updated_at
+            """,snippet_id,title,language,tags,code)
+        else:
+            row=await conn.fetchrow("""
+                INSERT INTO code_snippets(title,language,tags,code)
+                VALUES($1,$2,$3,$4) RETURNING id::text,title,language,tags,code,created_at,updated_at
+            """,title,language,tags,code)
+    if not row: return None
+    return dict(row) | {"created_at":row["created_at"].isoformat(),"updated_at":row["updated_at"].isoformat()}
+
+async def delete_snippet(snippet_id):
+    if not _pool: raise RuntimeError("Database is not connected")
+    async with _pool.acquire() as conn:
+        result=await conn.execute("DELETE FROM code_snippets WHERE id=$1::uuid",snippet_id)
+    return result.endswith("1")
 
 async def save_repositories(items):
     if not _pool: return
@@ -79,29 +132,19 @@ async def mark_outbox_failed(ids,error):
     async with _pool.acquire() as conn:
         await conn.execute("UPDATE sync_outbox SET attempts=attempts+1,last_error=$2 WHERE id=ANY($1::bigint[])",ids,str(error)[:500])
 
-
 async def save_export_archive(job_id, archive_bytes, warnings=None):
     if not _pool: return
     import json
     async with _pool.acquire() as conn:
-        await conn.execute(
-            "UPDATE export_jobs SET archive_bytes=$2, warnings=$3::jsonb WHERE id=$1::uuid",
-            job_id, archive_bytes, json.dumps(warnings or [])
-        )
+        await conn.execute("UPDATE export_jobs SET archive_bytes=$2, warnings=$3::jsonb WHERE id=$1::uuid",job_id,archive_bytes,json.dumps(warnings or []))
 
 async def get_job(job_id):
     if not _pool: return None
     async with _pool.acquire() as conn:
-        row=await conn.fetchrow("""
-            SELECT id::text,status,batch_size,total_entries,total_pdfs,processed_entries,
-                   error,warnings,created_at,started_at,completed_at,
-                   (archive_bytes IS NOT NULL) AS has_archive
-            FROM export_jobs WHERE id=$1::uuid
-        """,job_id)
+        row=await conn.fetchrow("""SELECT id::text,status,batch_size,total_entries,total_pdfs,processed_entries,error,warnings,created_at,started_at,completed_at,(archive_bytes IS NOT NULL) AS has_archive FROM export_jobs WHERE id=$1::uuid""",job_id)
     if not row: return None
     result=dict(row)
-    if not isinstance(result.get("warnings"),list):
-        result["warnings"]=__import__("json").loads(result["warnings"] or "[]")
+    if not isinstance(result.get("warnings"),list): result["warnings"]=__import__("json").loads(result["warnings"] or "[]")
     for key in ("created_at","started_at","completed_at"):
         if result.get(key): result[key]=result[key].isoformat()
     return result
@@ -109,17 +152,11 @@ async def get_job(job_id):
 async def list_jobs(limit=50):
     if not _pool: return []
     async with _pool.acquire() as conn:
-        rows=await conn.fetch("""
-            SELECT id::text,status,batch_size,total_entries,total_pdfs,processed_entries,
-                   error,warnings,created_at,started_at,completed_at,
-                   (archive_bytes IS NOT NULL) AS has_archive
-            FROM export_jobs ORDER BY created_at DESC LIMIT $1
-        """,max(1,min(int(limit),100)))
+        rows=await conn.fetch("""SELECT id::text,status,batch_size,total_entries,total_pdfs,processed_entries,error,warnings,created_at,started_at,completed_at,(archive_bytes IS NOT NULL) AS has_archive FROM export_jobs ORDER BY created_at DESC LIMIT $1""",max(1,min(int(limit),100)))
     output=[]
     for row in rows:
         item=dict(row)
-        if not isinstance(item.get("warnings"),list):
-            item["warnings"]=__import__("json").loads(item["warnings"] or "[]")
+        if not isinstance(item.get("warnings"),list): item["warnings"]=__import__("json").loads(item["warnings"] or "[]")
         for key in ("created_at","started_at","completed_at"):
             if item.get(key): item[key]=item[key].isoformat()
         output.append(item)

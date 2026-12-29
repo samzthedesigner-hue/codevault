@@ -9,7 +9,7 @@ import org.json.JSONObject
 
 class VaultDatabase(context: Context) : SQLiteOpenHelper(context, "codevault_local.db", null, 2) {
     override fun onCreate(db: SQLiteDatabase) {
-        db.execSQL("""CREATE TABLE snippets(id INTEGER PRIMARY KEY AUTOINCREMENT,title TEXT NOT NULL,language TEXT NOT NULL,tags TEXT NOT NULL,code TEXT NOT NULL,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL)""")
+        db.execSQL("""CREATE TABLE snippets(id INTEGER PRIMARY KEY AUTOINCREMENT,title TEXT NOT NULL,language TEXT NOT NULL,tags TEXT NOT NULL,code TEXT NOT NULL,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL,server_id TEXT)""")
         db.execSQL("""CREATE TABLE mirror_items(id TEXT PRIMARY KEY,source_db TEXT NOT NULL,kind TEXT NOT NULL,title TEXT NOT NULL,subtitle TEXT NOT NULL,content TEXT NOT NULL,payload TEXT NOT NULL,synced_at INTEGER NOT NULL)""")
         db.execSQL("CREATE INDEX idx_snippets_updated ON snippets(updated_at DESC)")
         db.execSQL("CREATE INDEX idx_mirror_title ON mirror_items(title)")

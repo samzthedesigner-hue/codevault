@@ -253,3 +253,19 @@ async def list_catalog(query="", limit=100):
         "code_snippets":serialize(code_snippets),
         "sync_outbox":serialize(sync_outbox)
     }
+
+
+async def clear_snippets():
+    """Delete all notebook snippets and enqueue tombstones for the D1 mirror."""
+    if not _pool: raise RuntimeError("Database is not connected")
+    import json
+    async with _pool.acquire() as conn:
+        async with conn.transaction():
+            rows=await conn.fetch("SELECT id::text FROM code_snippets")
+            for row in rows:
+                await conn.execute(
+                    "INSERT INTO sync_outbox(entity_type,entity_id,operation,payload) VALUES('code_snippet',$1,'delete',$2::jsonb)",
+                    row["id"], json.dumps({"id":row["id"]})
+                )
+            await conn.execute("DELETE FROM code_snippets")
+    return len(rows)

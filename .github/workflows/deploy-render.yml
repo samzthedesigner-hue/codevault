@@ -20,15 +20,20 @@ jobs:
           HF_ACCESS_TOKEN: ${{ secrets.HF_ACCESS_TOKEN }}
           D1_WORKER_URL: ${{ secrets.D1_WORKER_URL || secrets.CLOUDFLARE_WORKER_URL }}
           SYNC_SECRET: ${{ secrets.SYNC_SECRET }}
+          APP_ACCESS_USERNAME: ${{ secrets.APP_ACCESS_USERNAME || 'owner' }}
+          APP_ACCESS_PASSWORD: ${{ secrets.APP_ACCESS_PASSWORD }}
         run: |
           set -euo pipefail
           if [ -z "$RENDER_API_KEY" ]; then echo "RENDER_API_KEY is missing"; exit 1; fi
+          if [ -z "$APP_ACCESS_PASSWORD" ]; then echo "APP_ACCESS_PASSWORD secret missing; stop"; exit 1; fi
           payload="$(jq -n \
             --arg db "$DATABASE_URL" \
             --arg hf "$HF_ACCESS_TOKEN" \
             --arg worker "$D1_WORKER_URL" \
             --arg sync "$SYNC_SECRET" \
-            '[{key:"DATABASE_URL",value:$db},{key:"HF_ACCESS_TOKEN",value:$hf},{key:"D1_WORKER_URL",value:$worker},{key:"SYNC_SECRET",value:$sync},{key:"APP_ENV",value:"production"}] | map(select(.value != ""))')"
+            --arg username "$APP_ACCESS_USERNAME" \
+            --arg password "$APP_ACCESS_PASSWORD" \
+            '[{key:"DATABASE_URL",value:$db},{key:"HF_ACCESS_TOKEN",value:$hf},{key:"D1_WORKER_URL",value:$worker},{key:"SYNC_SECRET",value:$sync},{key:"APP_ENV",value:"production"},{key:"APP_ACCESS_USERNAME",value:$username},{key:"APP_ACCESS_PASSWORD",value:$password}] | map(select(.value != ""))')"
           if [ "$(echo "$payload" | jq 'length')" -lt 2 ]; then
             echo "No runtime secrets were supplied; refusing to deploy an unconfigured service."
             exit 1

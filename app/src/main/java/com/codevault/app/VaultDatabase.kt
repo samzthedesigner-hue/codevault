@@ -34,6 +34,7 @@ class VaultDatabase(context: Context) : SQLiteOpenHelper(context, "codevault_loc
         return out
     }
     fun deleteSnippet(id:String) { writableDatabase.delete("snippets","id=?",arrayOf(id)) }
+    fun clearSnippets() { writableDatabase.delete("snippets",null,null) }
 
     fun upsertMirror(id:String,sourceDb:String,kind:String,title:String,subtitle:String,content:String,payload:JSONObject) {
         val v=ContentValues().apply { put("id",id);put("source_db",sourceDb);put("kind",kind);put("title",title);put("subtitle",subtitle);put("content",content);put("payload",payload.toString());put("synced_at",System.currentTimeMillis()) }

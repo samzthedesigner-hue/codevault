@@ -75,7 +75,25 @@ async def list_repository_files(repo):
             headers={"Authorization":f"Bearer {settings.github_token}"} if settings.github_token else {}
             r=await c.get(f"https://api.github.com/repos/{owner}/{name}/git/trees/{quote(branch,safe='')}",params={"recursive":"1"},headers=headers)
             r.raise_for_status(); data=r.json()
-            return [{"path":x["path"],"size":x.get("size",0),"sha":x.get("sha"),"raw_url":f"https://raw.githubusercontent.com/{full}/{quote(branch,safe='')}/{quote(x['path'],safe='/')}","source_url":f"{repo['url']}/blob/{branch}/{x['path']}"} for x in data.get("tree",[]) if x.get("type")=="blob"]
+            tree=data.get("tree",[])
+            if data.get("truncated"):
+                # GitHub truncates very large recursive trees. Walk directory contents to avoid
+                # silently omitting source files from large repositories.
+                tree=[]; pending=[""]; visited=0
+                while pending and visited<20000:
+                    current=pending.pop(0); endpoint=f"https://api.github.com/repos/{owner}/{name}/contents"
+                    if current: endpoint+="/"+quote(current,safe="/")
+                    page=await c.get(endpoint,params={"ref":branch},headers=headers)
+                    if page.status_code==403: break
+                    page.raise_for_status(); nodes=page.json()
+                    if not isinstance(nodes,list): nodes=[nodes]
+                    for node in nodes:
+                        visited+=1
+                        if node.get("type")=="dir": pending.append(node["path"])
+                        elif node.get("type")=="file":
+                            tree.append({"type":"blob","path":node["path"],"size":node.get("size",0),"sha":node.get("sha")})
+                        if visited>=20000: break
+            return [{"path":x["path"],"size":x.get("size",0),"sha":x.get("sha"),"raw_url":f"https://raw.githubusercontent.com/{full}/{quote(branch,safe='')}/{quote(x['path'],safe='/')}","source_url":f"{repo['url']}/blob/{quote(branch,safe='')}/{quote(x['path'],safe='/')}"} for x in tree if x.get("type")=="blob"]
         if platform=="gitlab":
             project=quote(full,safe="")
             headers={"PRIVATE-TOKEN":settings.gitlab_token} if settings.gitlab_token else {}

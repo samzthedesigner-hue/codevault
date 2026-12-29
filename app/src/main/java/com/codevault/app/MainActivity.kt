@@ -174,6 +174,10 @@ class MainActivity : FragmentActivity() {
   }catch(e:Exception){toast("Fingerprint unlock needs setup again: ${e.message}");showCredentialEnrollment()}
  }
  private fun runLoginSyncProbe(){
+  request("GET","/api/diagnostics/database"){_,err->
+   if(err==null)toast("Neon and Cloudflare D1 automatic write/read checks passed")
+   else toast("Server database verification will retry: "+err)
+  }
   val prefs=getSharedPreferences("codevault_sync_probe",Context.MODE_PRIVATE)
   if(prefs.getBoolean("completed",false))return
   val marker="CodeVault login sync verification · "+java.util.UUID.randomUUID().toString()

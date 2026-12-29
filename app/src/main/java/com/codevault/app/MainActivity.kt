@@ -56,7 +56,7 @@ class MainActivity : FragmentActivity() {
  private var gestureStartX=0f
  private var gestureStartY=0f
 
- override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);vault=VaultDatabase(this);window.statusBarColor=navy;window.navigationBarColor=navy;warmRenderInBackground();showNotebook();connectToCloudflare()}
+ override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);vault=VaultDatabase(this);window.statusBarColor=navy;window.navigationBarColor=navy;showLogin()}
  private fun warmRenderInBackground(){
   // Wake the PDF/export service through Cloudflare without delaying the UI.
   executor.execute{
@@ -149,9 +149,9 @@ class MainActivity : FragmentActivity() {
     getSharedPreferences("codevault_biometric",Context.MODE_PRIVATE).edit()
      .putString("iv",Base64.encodeToString(authenticated.iv,Base64.NO_WRAP))
      .putString("ciphertext",Base64.encodeToString(encrypted,Base64.NO_WRAP)).apply()
-    auth=value;serverConnected=true;showNotebook();runLoginSyncProbe();syncServerDatabases();toast("Fingerprint unlock enabled")
+    auth=value;serverConnected=false;showNotebook();warmRenderInBackground();connectToCloudflare();runLoginSyncProbe();toast("Fingerprint unlock enabled")
    }
-  }catch(e:Exception){showNotebook();toast("Could not enable fingerprint unlock: ${e.message}")}
+  }catch(e:Exception){showCredentialEnrollment();toast("Could not enable fingerprint unlock: ${e.message}")}
  }
  private fun unlockWithBiometric(){
   try{
@@ -171,8 +171,8 @@ class MainActivity : FragmentActivity() {
     }
     auth=credential
     request("GET","/api/catalog"){_,err->
-     if(err==null){serverConnected=true;showNotebook();runLoginSyncProbe();syncServerDatabases()}
-     else{auth="";serverConnected=false;toast("Server sign-in failed: $err. Your local vault is still available.");showCredentialEnrollment()}
+     if(err==null){serverConnected=true;showNotebook();warmRenderInBackground();runLoginSyncProbe();connectToCloudflare()}
+     else{auth="";serverConnected=false;toast("Sign-in could not reach CodeVault: $err. Retry fingerprint unlock when online.");showLogin()}
     }
    }
   }catch(e:Exception){toast("Fingerprint unlock needs setup again: ${e.message}");showCredentialEnrollment()}
@@ -260,7 +260,6 @@ class MainActivity : FragmentActivity() {
   status.text="${snippets.size} local snippets · ${vault.mirrorCount()} mirrored records"
  }
  private fun syncServerDatabases(){
-  if(!serverConnected){toast("Connect to the server before syncing");return}
   status.text="Syncing Neon PostgreSQL and Cloudflare D1…"
   request("GET","/api/catalog"){data,err->
    if(err!=null){status.text="Sync failed";toast("Server mirror sync failed: $err");return@request}
@@ -414,7 +413,7 @@ class MainActivity : FragmentActivity() {
   results.addView(card,top(10))
  }
  private fun createPdfArchive(){
-  if(!serverConnected||auth.isBlank()){toast("Connect to CodeVault before generating PDFs");return}
+  if(auth.isBlank()){toast("Unlock CodeVault before generating PDFs");return}
   if(selectedRepositories.isEmpty()){toast("Select at least one repository first");return}
   val repositories=JSONArray()
   selectedRepositories.values.forEach{repositories.put(it)}

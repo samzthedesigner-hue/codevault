@@ -34,7 +34,8 @@ async def require_personal_access(request,call_next):
 class SearchRequest(BaseModel):
     query:str=Field(default="",max_length=180)
     language:str="All"
-    limit:int=Field(default=10,ge=1,le=30)
+    limit:int=Field(default=20,ge=1,le=30)
+    page:int=Field(default=1,ge=1,le=1000)
     platforms:list[str]|None=None
 class ExportRequest(BaseModel):
     repositories:list[dict]=Field(min_length=1,max_length=20)
@@ -101,9 +102,10 @@ async def search(req:SearchRequest):
     if len(req.query.strip())<2 and req.language=="All":
         raise HTTPException(422,"Enter an application/repository name or choose a programming language.")
     try:
-        results=await search_all(req.query,req.language,req.limit,req.platforms)
+        results=await search_all(req.query,req.language,req.limit,req.platforms,req.page)
         await db.save_repositories(results)
-        return {"query":req.query,"count":len(results),"results":results}
+        return {"query":req.query,"page":req.page,"page_size":req.limit,"count":len(results),
+                "has_more":len(results)>0,"results":results}
     except Exception as exc:
         raise HTTPException(502,f"Federated search failed: {type(exc).__name__}")
 

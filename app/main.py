@@ -59,7 +59,7 @@ async def _sync_outbox_loop():
                 if events:
                     ids=[e["id"] for e in events]
                     payload=[{"id":e["id"],"entity_type":e["entity_type"],"entity_id":e["entity_id"],"operation":e["operation"],"payload":e["payload"]} for e in events]
-                    response=await client.post(settings.d1_worker_url.rstrip("/")+"/internal/sync",json={"events":payload},headers={"Authorization":"Bearer "+settings.sync_secret})
+                    response=await client.post(settings.d1_worker_url.rstrip("/")+"/internal/sync",json={"events":payload},headers={"Authorization":"Basic "+base64.b64encode((settings.app_access_username+":"+settings.app_access_password).encode()).decode()})
                     response.raise_for_status()
                     await db.mark_outbox_delivered(ids)
             except asyncio.CancelledError:
@@ -310,7 +310,7 @@ async def catalog_mirror(q:str=""):
         try:
             async with httpx.AsyncClient(timeout=12) as client:
                 response=await client.get(settings.d1_worker_url.rstrip("/")+"/api/edge/mirror",
-                                           params={"q":q[:120]})
+                                           params={"q":q[:120]},headers={"Authorization":"Basic "+base64.b64encode((settings.app_access_username+":"+settings.app_access_password).encode()).decode()})
                 response.raise_for_status()
                 payload=response.json()
                 edge={"repositories":payload.get("repositories",[]),"sync_events":payload.get("sync_events",[]),"available":True}

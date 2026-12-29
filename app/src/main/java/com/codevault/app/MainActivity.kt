@@ -183,7 +183,7 @@ class MainActivity : Activity() {
    var conn:HttpURLConnection?=null
    try{
     conn=(URL(BuildConfig.API_BASE_URL.trimEnd('/')+path).openConnection() as HttpURLConnection).apply{
-     requestMethod=method;connectTimeout=15000;readTimeout=25000;setRequestProperty("Authorization",auth);setRequestProperty("Accept","application/json")
+     requestMethod=method;connectTimeout=20000;readTimeout=60000;setRequestProperty("Authorization",auth);setRequestProperty("Accept","application/json")
      if(body!=null){doOutput=true;setRequestProperty("Content-Type","application/json; charset=utf-8");outputStream.use{it.write(body.toString().toByteArray(Charsets.UTF_8))}}
     }
     val code=conn.responseCode;val stream=if(code in 200..299)conn.inputStream else conn.errorStream

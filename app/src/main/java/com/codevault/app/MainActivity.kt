@@ -200,6 +200,7 @@ class MainActivity : Activity() {
   val code=TextView(this).apply{text=item.optString("code");textSize=12f;typeface=Typeface.MONOSPACE;setTextColor(Color.rgb(195,222,255));setPadding(dp(10),dp(10),dp(10),dp(10));setBackgroundColor(Color.rgb(4,13,30));maxLines=8}
   card.addView(code,top(10))
   val actions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+  actions.addView(button("Inspect"){android.app.AlertDialog.Builder(this@MainActivity).setTitle(item.optString("title")).setMessage(item.optString("code")).setPositiveButton("Close",null).show()},LinearLayout.LayoutParams(0,dp(46),1f))
   actions.addView(button("Copy"){copy(item.optString("code"))},LinearLayout.LayoutParams(0,dp(46),1f))
   actions.addView(button("Edit"){
    editingId=item.optString("id");titleInput.setText(item.optString("title"));languageInput.setText(item.optString("language"));tagsInput.setText(tagText);codeInput.setText(item.optString("code"));toast("Snippet loaded into editor")

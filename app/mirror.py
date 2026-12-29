@@ -72,7 +72,7 @@ async def list_repository_files(repo):
     async with httpx.AsyncClient(timeout=25,follow_redirects=True) as c:
         if platform=="github":
             owner,name=full.split("/",1)
-            r=await c.get(f"https://api.github.com/repos/{owner}/{name}/git/trees/{quote(branch,safe='')}",params={"recursive":"1"},headers=headers)
+            r=await c.get(f"https://api.github.com/repos/{owner}/{name}/git/trees/{quote(branch,safe='')}",params={"recursive":"1"})
             r.raise_for_status(); data=r.json()
             tree=data.get("tree",[])
             if data.get("truncated"):

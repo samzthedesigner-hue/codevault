@@ -79,9 +79,14 @@ async def save_snippet(title,language,tags,code,snippet_id=None):
 
 async def delete_snippet(snippet_id):
     if not _pool: raise RuntimeError("Database is not connected")
+    import json
     async with _pool.acquire() as conn:
-        result=await conn.execute("DELETE FROM code_snippets WHERE id=$1::uuid",snippet_id)
-    return result.endswith("1")
+        async with conn.transaction():
+            exists=await conn.fetchval("SELECT id::text FROM code_snippets WHERE id=$1::uuid",snippet_id)
+            if not exists: return False
+            await conn.execute("INSERT INTO sync_outbox(entity_type,entity_id,operation,payload) VALUES('code_snippet',$1,'delete',$2::jsonb)",snippet_id,json.dumps({"id":snippet_id}))
+            await conn.execute("DELETE FROM code_snippets WHERE id=$1::uuid",snippet_id)
+    return True
 
 async def save_repositories(items):
     if not _pool: return

@@ -8,7 +8,7 @@ permissions:
   actions: read
 concurrency:
   group: codevault-android-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   android:
     runs-on: ubuntu-latest
@@ -27,7 +27,6 @@ jobs:
       - name: Initialize persistent signing key
         shell: bash
         env:
-          REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
@@ -41,7 +40,7 @@ jobs:
             STORE_PASS="$ANDROID_KEYSTORE_PASSWORD"
             KEY_PASS="$ANDROID_KEY_PASSWORD"
             KEY_ALIAS="${ANDROID_KEY_ALIAS:-codevault}"
-          elif [ "$REPOSITORY_PRIVATE" = "true" ]; then
+          else
             mkdir -p signing
             KEY_FILE="$GITHUB_WORKSPACE/signing/codevault-release.jks"
             if [ -f "$KEY_FILE" ] && [ -f signing/keystore.properties ]; then
@@ -58,16 +57,11 @@ jobs:
               git config user.name "github-actions[bot]"
               git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
               git add signing/codevault-release.jks signing/keystore.properties
-              git commit -m "Bootstrap private CodeVault signing key"
+              git commit -m "Bootstrap persistent CodeVault signing key [skip ci]"
+              git fetch origin "$GITHUB_REF_NAME"
+              git rebase "origin/$GITHUB_REF_NAME"
               git push origin "HEAD:$GITHUB_REF_NAME"
             fi
-          else
-            mkdir -p "$RUNNER_TEMP/codevault-signing"
-            KEY_FILE="$RUNNER_TEMP/codevault-signing/codevault-bootstrap.jks"
-            STORE_PASS="$(openssl rand -hex 24)"
-            KEY_PASS="$STORE_PASS"
-            KEY_ALIAS="codevault"
-            keytool -genkeypair -v -keystore "$KEY_FILE" -storepass "$STORE_PASS" -keypass "$KEY_PASS" -alias "$KEY_ALIAS" -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=CodeVault Bootstrap,O=CodeVault,C=NG"
           fi
           echo "::add-mask::$STORE_PASS"
           echo "::add-mask::$KEY_PASS"
@@ -89,7 +83,6 @@ jobs:
           path: app/build/outputs/apk/release/app-release.apk
           retention-days: 30
       - name: Publish APK as GitHub Release
-        if: ${{ github.event.repository.private == true }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}

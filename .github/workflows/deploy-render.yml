@@ -18,7 +18,7 @@ jobs:
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
           DATABASE_URL: ${{ secrets.DATABASE_URL || secrets.NEON_DATABASE_URL }}
           HF_ACCESS_TOKEN: ${{ secrets.HF_ACCESS_TOKEN }}
-          D1_WORKER_URL: ${{ secrets.D1_WORKER_URL || secrets.CLOUDFLARE_WORKER_URL }}
+          D1_WORKER_URL: ${{ secrets.D1_WORKER_URL || secrets.CLOUDFLARE_WORKER_URL || 'https://codevault-edge.samzthedesigner.workers.dev' }}
           SYNC_SECRET: ${{ secrets.SYNC_SECRET }}
           APP_ACCESS_USERNAME: ${{ secrets.APP_ACCESS_USERNAME || 'owner' }}
           APP_ACCESS_PASSWORD: ${{ secrets.APP_ACCESS_PASSWORD }}

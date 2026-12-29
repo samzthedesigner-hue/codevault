@@ -1,16 +1,27 @@
 # CodeVault
 
-Universal open-source source-code discovery and automatic PDF archiver.
+A personal, federated open-source application-source discovery and archiving workspace.
 
 ## Architecture
 
-- Cloudflare Workers + D1: edge API and read-optimized metadata projection. Cloudflare credentials and D1 identifiers remain owner-configured secrets/placeholders.
-- Render: Python/FastAPI application and PDF compilation.
-- Neon PostgreSQL: dedicated primary application database, project codevault-core, database codevault. D1 is a derived edge read model, not a competing write-primary. The transactional outbox is the planned synchronization source.
-- Federated discovery: GitHub, GitLab, Hugging Face datasets/models, Codeberg and Software Heritage search adapters.
-- Automatic export: inspect selected repositories, detect each source file's language, mirror eligible text files, then compile exactly 50 entries per PDF by default. The final PDF may contain fewer than 50.
+- **Render:** FastAPI application, repository inspection, source mirroring, PDF compilation and ZIP delivery.
+- **Neon PostgreSQL:** primary application database for repositories, source-file metadata, collections, export history and the transactional sync outbox. Completed ZIP archives are persisted in PostgreSQL so downloads survive a Render restart.
+- **Cloudflare Workers + D1:** edge API and derived repository read model. D1 is not the primary write database.
+- **Public source providers:** GitHub, GitLab, Codeberg and Software Heritage use their public interfaces without personal access tokens. Hugging Face discovery and authorized/gated dataset access can use an HF token.
 
-## Run locally
+## Main workflow
+
+1. Search selected source providers by application, framework, capability or language.
+2. Select one or more repositories/datasets.
+3. Inspect source trees, identify supported text-code files and detect their languages.
+4. Deduplicate identical source contents across selected repositories.
+5. Compile the combined entries into numbered PDFs (50 entries per PDF by default; configurable batch sizes are supported).
+6. Download all generated PDF batches in one ZIP.
+7. Review prior exports and download completed archives after service restarts.
+
+Hugging Face dataset extraction scans supported Dataset Viewer configurations and splits, paging through code-bearing rows. Repository-tree mirroring supports GitHub, GitLab, Codeberg and Hugging Face; GitHub's truncated recursive trees use a directory-walk fallback. Software Heritage search results can be resolved through archived snapshots.
+
+## Local development
 
     python -m venv .venv
     source .venv/bin/activate
@@ -20,32 +31,21 @@ Universal open-source source-code discovery and automatic PDF archiver.
 
 Open http://127.0.0.1:8000.
 
-## Environment
+## Runtime configuration
 
-Set secrets in hosting-provider secret storage, never in Git:
+Set secrets in provider secret storage; never commit secret values:
 - DATABASE_URL: Neon PostgreSQL connection string.
-- APP_ACCESS_USERNAME and APP_ACCESS_PASSWORD: required by the production container to protect the personal dashboard.
-- APP_SIGNING_KEY: reserved for signed sessions/download manifests; keep it in Render secret storage, never Git.
-- GITHUB_TOKEN, GITLAB_TOKEN, HF_TOKEN, CODEBERG_TOKEN: optional provider tokens.
-- CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, D1_DATABASE_ID: owner-configured.
+- HF_TOKEN: optional Hugging Face token for gated/private datasets you are authorized to access.
+- D1_WORKER_URL: deployed Cloudflare Worker URL.
+- SYNC_SECRET: shared secret used by Render's transactional outbox sync and the Cloudflare Worker.
+- APP_ACCESS_USERNAME and APP_ACCESS_PASSWORD: personal dashboard HTTP Basic authentication.
 
-## Signing key safety
+GitHub, GitLab and Codeberg public search/mirroring do not require personal access tokens. Cloudflare deployment credentials belong in GitHub Actions, not the Render runtime.
 
-CI creates a short-lived test signing key in the runner's temporary directory and deletes it. A private signing key must not be committed to this public repository, even temporarily: removing the file does not remove the secret from Git history. A production key belongs in Render/GitHub secret storage.
+## Deployment and security
 
-## Current implementation status
-
-- Federated repository and Hugging Face dataset/model discovery is implemented.
-- Selected repository source-file discovery and mixed-language 50-entry PDF batching are implemented for GitHub, GitLab, Codeberg and Hugging Face repository trees.
-- Hugging Face dataset export reads up to 100 rows from supported Dataset Viewer splits and extracts code-bearing fields; this uses the official rows API and falls back to repository-file scanning when the viewer cannot serve the dataset.
-- A minimal dashboard, ZIP download, health endpoint and CI workflow are present.
-- Neon schema and connection integration are present; configure DATABASE_URL in Render before persistent job and discovery records become active.
-- Production HTTP Basic access protection is enabled; APP_ACCESS_PASSWORD must be set in Render before the dashboard routes are served.
-- Cloudflare Worker/D1 schema scaffolding is present; create the D1 database and add its ID/token/account ID before deploying the edge Worker.
-- Hugging Face dataset rows are sampled through the Dataset Viewer where Parquet exports are available; gated/private datasets still require a user token and unsupported datasets may not expose rows.
-- Search providers and upstream APIs have rate limits; Software Heritage archive snapshot file extraction is not yet implemented.
-- Export artifacts currently use temporary Render filesystem storage and in-process jobs. Durable job execution and object storage are the next hardening stage.
+GitHub Actions is the deployment control plane. Provider tokens and database credentials belong in GitHub Actions Secrets. Never commit Render API keys, Cloudflare tokens, Hugging Face tokens, database URLs, passwords or signing material. The production dashboard is protected by HTTP Basic authentication; /health remains available for deployment health checks.
 
 ## Licensing
 
-The exporter preserves source URLs and any licence identifier available in repository metadata. Open-source licences still govern reuse and redistribution.
+CodeVault retains source URLs and any available licence metadata. Each source repository's licence governs reuse and redistribution.

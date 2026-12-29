@@ -36,10 +36,19 @@ jobs:
               "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database" |
               jq -r --arg name "$DB_NAME" '.result[] | select(.name==$name) | .uuid' | head -n1)"
             if [ -z "$D1_DATABASE_ID" ]; then
-              echo "No D1 database named $DB_NAME exists. Create it in Cloudflare or set D1_DATABASE_ID repository secret."
+              echo "Creating the missing CodeVault D1 database named $DB_NAME."
+              D1_DATABASE_ID="$(curl --fail-with-body --silent --show-error \
+                -X POST "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database" \
+                -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+                -H "Content-Type: application/json" \
+                --data "$(jq -n --arg name "$DB_NAME" '{name:$name}')" |
+                jq -r '.result.uuid // empty')"
+            fi
+            if [ -z "$D1_DATABASE_ID" ]; then
+              echo "Unable to discover or create the CodeVault D1 database. Check Cloudflare token permissions and account id."
               exit 1
             fi
-            echo "Discovered existing D1 database id."
+            echo "D1 database is ready."
           fi
           cat > wrangler.toml <<EOF
           name = "codevault-edge"

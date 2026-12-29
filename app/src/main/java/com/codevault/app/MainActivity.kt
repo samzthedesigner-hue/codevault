@@ -71,7 +71,7 @@ class MainActivity : Activity() {
   status=label(if(serverConnected)"Server connected · Local SQL vault ready" else "Offline · Local SQL vault ready",12f,muted);root.addView(status,top(12))
   root.addView(label("Code Notebook",18f,white,true),top(24))
   val toolbar=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
-  toolbar.addView(button("+ New snippet"){clearEditor();titleInput.requestFocus()},LinearLayout.LayoutParams(0,dp(54),1f))
+  toolbar.addView(button("+ NEW"){clearEditor();titleInput.requestFocus()},LinearLayout.LayoutParams(0,dp(54),1f))
   toolbar.addView(button("Export"){exportSnippets()},LinearLayout.LayoutParams(0,dp(54),1f))
   toolbar.addView(button("Import"){importSnippets()},LinearLayout.LayoutParams(0,dp(54),1f))
   root.addView(toolbar,top(10))
@@ -205,7 +205,7 @@ class MainActivity : Activity() {
   root.addView(results,top(12))
   root.addView(button("Search all selected sources"){
    val q=query.text.toString().trim()
-   if(q.length<2){toast("Enter at least two characters");return@button}
+   if(q.length<2 && language.text.toString().trim().length<2){toast("Enter a project name or a programming language");return@button}
    if(selected.isEmpty()){toast("Select at least one source");return@button}
    val body=JSONObject().put("query",q).put("language",language.text.toString().trim().ifBlank{"All"}).put("limit",20).put("platforms",JSONArray(selected.toList()))
    results.removeAllViews();results.addView(label("Searching selected sources…",13f,muted))

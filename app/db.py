@@ -178,7 +178,7 @@ async def list_catalog(query=""):
             FROM repositories
             WHERE $1='' OR full_name ILIKE '%'||$1||'%' OR description ILIKE '%'||$1||'%'
                OR COALESCE(primary_language,'') ILIKE '%'||$1||'%'
-            ORDER BY updated_at DESC LIMIT 250
+            ORDER BY updated_at DESC LIMIT 500
         """,q)
         files=await conn.fetch("""
             SELECT id::text,platform,repository_name,path,filename,language,extension,size_bytes,sha,
@@ -188,7 +188,40 @@ async def list_catalog(query=""):
                OR language ILIKE '%'||$1||'%'
             ORDER BY discovered_at DESC LIMIT 500
         """,q)
+        collections=await conn.fetch("SELECT id::text,name,status,created_at,updated_at FROM collections WHERE $1='' OR name ILIKE '%'||$1||'%' ORDER BY updated_at DESC LIMIT 250",q)
+        collection_items=await conn.fetch("""
+            SELECT id::text,collection_id::text,source_file_id::text,platform,repository_name,path,language,
+                   source_url,raw_url,record_kind,position,created_at
+            FROM collection_items WHERE $1='' OR repository_name ILIKE '%'||$1||'%' OR path ILIKE '%'||$1||'%'
+               OR language ILIKE '%'||$1||'%'
+            ORDER BY created_at DESC LIMIT 500
+        """,q)
+        export_jobs=await conn.fetch("""
+            SELECT id::text,collection_id::text,status,batch_size,total_entries,total_pdfs,processed_entries,
+                   error,options,warnings,created_at,started_at,completed_at,(archive_bytes IS NOT NULL) AS has_archive
+            FROM export_jobs WHERE $1='' OR status ILIKE '%'||$1||'%' OR id::text ILIKE '%'||$1||'%'
+            ORDER BY created_at DESC LIMIT 250
+        """,q)
+        export_files=await conn.fetch("""
+            SELECT id::text,job_id::text,batch_number,entry_start,entry_end,file_name,storage_key,file_size,sha256,created_at
+            FROM export_files WHERE $1='' OR file_name ILIKE '%'||$1||'%' OR job_id::text ILIKE '%'||$1||'%'
+            ORDER BY created_at DESC LIMIT 500
+        """,q)
+        app_meta=await conn.fetch("SELECT key,value,updated_at FROM app_meta WHERE $1='' OR key ILIKE '%'||$1||'%' ORDER BY updated_at DESC LIMIT 100",q)
+    def serialize(rows):
+        output=[]
+        for row in rows:
+            item=dict(row)
+            for key,value in item.items():
+                if hasattr(value,"isoformat"): item[key]=value.isoformat()
+            output.append(item)
+        return output
     return {
-        "repositories":[dict(r) for r in repos],
-        "source_files":[dict(r) | {"discovered_at":r["discovered_at"].isoformat()} for r in files]
+        "repositories":serialize(repos),
+        "source_files":serialize(files),
+        "collections":serialize(collections),
+        "collection_items":serialize(collection_items),
+        "export_jobs":serialize(export_jobs),
+        "export_files":serialize(export_files),
+        "app_meta":serialize(app_meta)
     }

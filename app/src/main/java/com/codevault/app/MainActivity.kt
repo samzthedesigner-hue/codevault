@@ -88,7 +88,7 @@ class MainActivity : Activity() {
   val tags=JSONArray();tagsInput.text.toString().split(",").map{it.trim()}.filter{it.isNotEmpty()}.forEach{tags.put(it)}
   val id=vault.saveSnippet(editingId?.toLongOrNull(),title,languageInput.text.toString().trim().ifBlank{"Other"},tags,code)
   toast(if(editingId==null)"Saved to this device's SQL database" else "Updated in this device's SQL database")
-  editingId=id.toString();loadSnippets()
+  clearEditor();loadSnippets()
  }
  private fun loadSnippets(query:String=""){
   list.removeAllViews()

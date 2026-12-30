@@ -260,7 +260,7 @@ class MainActivity : FragmentActivity() {
   for(item in snippets)list.addView(snippetCard(item),top(10))
   status.text="${snippets.size} local snippets · ${vault.mirrorCount()} mirrored records"
  }
- private fun syncServerDatabases(offset:Int=0,totalSaved:Int=0){
+ private fun syncServerDatabases(offset:Int=0,totalSaved:Int=0,syncStartedAt:Long=System.currentTimeMillis()){
   status.text="Syncing Neon PostgreSQL and Cloudflare D1 records · page "+(offset/50+1)+"…"
   request("GET","/api/catalog?offset="+offset+"&limit=50"){data,err->
    if(err!=null){status.text="Sync failed";toast("Server mirror sync failed: $err");return@request}
@@ -322,13 +322,18 @@ class MainActivity : FragmentActivity() {
      runOnUiThread{
       val edgeReady=edge.optBoolean("available",false)
       val cumulative=totalSaved+saved
-      val more=data?.optJSONObject("pagination")?.optBoolean("has_more",false)?:false
+      val pageInfo=data?.optJSONObject("pagination")
+      val more=pageInfo?.optBoolean("has_more",false)?:false
       if(more){
        status.text="$cumulative records mirrored · Loading next server database page…"
-       syncServerDatabases(offset+50,cumulative)
-      }else{
+       syncServerDatabases(offset+50,cumulative,syncStartedAt)
+      }else if(pageInfo!=null){
+       vault.pruneMirrorItemsBefore(syncStartedAt)
        status.text="$cumulative records mirrored · Neon connected · Cloudflare D1 "+if(edgeReady)"connected" else "not connected"
-       toast(if(edgeReady)"All returned Neon and Cloudflare D1 records mirrored locally" else "Neon mirrored; Cloudflare D1 is not connected yet")
+       toast(if(edgeReady)"All paginated Neon and Cloudflare D1 records mirrored locally" else "Neon mirrored; Cloudflare D1 is not connected yet")
+      }else{
+       status.text="$cumulative records mirrored · Server pagination update required"
+       toast("Only the first server page was returned; existing local mirror records were preserved.")
       }
      }
     }catch(e:Exception){runOnUiThread{status.text="Mirror sync failed";toast("Mirror data error: ${e.message}")}}

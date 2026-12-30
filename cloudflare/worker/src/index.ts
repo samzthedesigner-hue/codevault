@@ -30,8 +30,43 @@ if(!r.ok&&p==="github"&&(r.status===403||r.status===429)){
     walk(tree.files||[]);data={tree:flattened};
   }
 }
-if(!data){
+if(!data&&p==="github"&&(r.status===403||r.status===429)){
+  // GitHub's unauthenticated API quota can be exhausted. Fall back to the
+  // public repository tree pages, which expose the same file paths as links.
+  try{
+    const branchPath=branch.split("/").map(encodeURIComponent).join("/");
+    const ownerRepo=full.split("/").map(encodeURIComponent).join("/");
+    const base="https://github.com/"+ownerRepo;
+    const queue=[""];
+    const seen=new Set<string>();
+    const tree:any[]=[];
+    const escaped=(value:string)=>value.replace(/[.*+?^${}()|[\]\\]/g,"\\if(!data){
   if(!r.ok)return json({detail:"Could not list repository files: "+r.status+(r.status===403?" (source host rate limit or access restriction)": "")},502);
+  data=await r.json<any>();
+}");
+    const routePattern=new RegExp('href=["\\']/'+escaped(full)+'/(blob|tree)/'+escaped(branch)+'/(.*?)["\\']',"g");
+    while(queue.length&&seen.size<60&&tree.length<1000){
+      const folder=queue.shift()!;
+      if(seen.has(folder))continue;
+      seen.add(folder);
+      const page=await fetch(base+"/tree/"+branchPath+(folder?"/"+folder.split("/").map(encodeURIComponent).join("/"):""),{headers:{"User-Agent":"CodeVault-Android/1.0","Accept":"text/html"}});
+      if(!page.ok)continue;
+      const html=await page.text();
+      routePattern.lastIndex=0;
+      let match:RegExpExecArray|null;
+      while((match=routePattern.exec(html))!==null){
+        const type=match[1],path=decodeURIComponent(match[2].replace(/&amp;/g,"&").split("?")[0]);
+        if(!path||path.startsWith(".")&&path.includes("/../"))continue;
+        if(type==="tree"){if(!seen.has(path))queue.push(path)}
+        else if(!tree.some((x:any)=>x.path===path))tree.push({path,type:"blob"});
+        if(tree.length>=1000)break;
+      }
+    }
+    if(tree.length)data={tree};
+  }catch(error){console.error("GitHub HTML tree fallback failed",error)}
+}
+if(!data){
+  if(!r.ok)return json({detail:"Could not list repository files: "+r.status+(r.status===403?" (GitHub API rate limit; public HTML fallback was also unavailable)": "")},502);
   data=await r.json<any>();
 }
 let nodes=p==="github"||p==="codeberg"?data.tree||[]:data;

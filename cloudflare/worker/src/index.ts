@@ -68,7 +68,6 @@ if(!data&&p==="github"&&(r.status===403||r.status===429)){
         if(tree.length>=1000)break;
       }
     }
-    }
     if(tree.length)data={tree};
   }catch(error){console.error("GitHub HTML tree fallback failed",error)}
 }

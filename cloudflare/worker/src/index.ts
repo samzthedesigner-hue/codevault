@@ -24,6 +24,22 @@ async function snippet(req:Request,env:Env,url:URL){const id=url.pathname.split(
 async function browseSoftwareHeritage(b:any,fileMode:boolean){
  const origin=String(b.origin_url||b.url||"").trim();if(!origin)return json({detail:"Software Heritage origin URL is missing."},422);
  const base="https://archive.softwareheritage.org/api/1/";
+ // File opens should be O(1): the listing already supplied the immutable
+ // content hash, so do not resolve the snapshot or walk the repository tree.
+ if(fileMode){
+  const path=String(b.path||"");
+  const contentSha=String(b.sha1||"");
+  if(!/^[a-f0-9]{40}$/i.test(contentSha))return json({detail:"This file entry is missing its Software Heritage content identifier. Refresh the repository listing and try again."},422);
+  const rawUrl=base+"content/sha1:"+contentSha+"/raw/";
+  try{
+   const r=await fetch(rawUrl,{headers:{"User-Agent":"CodeVault-Android/1.0"}});
+   if(!r.ok)return json({detail:"Software Heritage could not retrieve this archived file ("+r.status+")."},502);
+   if(Number(r.headers.get("content-length")||0)>300000)return json({detail:"This file is too large to preview in the app."},413);
+   const bytes=await r.arrayBuffer();
+   if(bytes.byteLength>300000)return json({detail:"This file is too large to preview in the app."},413);
+   return json({repository:origin,platform:"software_heritage",path,language:path.split(".").pop(),source_url:rawUrl,content:new TextDecoder().decode(bytes),size:bytes.byteLength});
+  }catch(e){return json({detail:"Could not retrieve archived source: "+(e instanceof Error?e.message:"Software Heritage request failed")},502)}
+ }
  const get=async(path:string)=>{const r=await fetch(base+path,{headers:{"User-Agent":"CodeVault-Android/1.0","Accept":"application/json"}});if(!r.ok)throw new Error("Software Heritage API returned "+r.status);return r.json<any>()};
  try{
   let snapshotId=String(b.snapshot_id||"");
@@ -40,7 +56,6 @@ async function browseSoftwareHeritage(b:any,fileMode:boolean){
   const queue=[{sha:rootDir,path:""}],nodes:any[]=[];
   while(queue.length&&nodes.length<1000){const current=queue.shift()!,entries=await get("directory/"+current.sha+"/");for(const entry of entries||[]){const path=current.path?current.path+"/"+entry.name:entry.name;if(entry.type==="dir")queue.push({sha:entry.target,path});else if(entry.type==="file")nodes.push({path,type:"blob",sha1:entry.target,size:entry.length||0});if(nodes.length>=1000)break}}
   const classify=(path:string)=>{const ext=(path.split("/").pop()||"").toLowerCase().split(".").pop()||"";if(["md","mdx","rst","txt","adoc"].includes(ext))return "documentation";if(["json","yaml","yml","toml","ini","xml","gradle","properties","lock","conf"].includes(ext))return "configuration";if(["png","jpg","jpeg","gif","svg","pdf","mp3","mp4","zip","jar","class","woff","ttf"].includes(ext))return "assets";if(["py","pyi","js","jsx","mjs","ts","tsx","java","kt","kts","c","h","cc","cpp","hpp","cs","go","rs","php","rb","swift","dart","scala","sh","sql","r","lua","html","css"].includes(ext))return "source";return "other"};
-  if(fileMode){const path=String(b.path||"");let contentSha=String(b.sha1||"");if(!/^[a-f0-9]{40}$/i.test(contentSha)){const item=nodes.find(x=>x.path===path);contentSha=String(item?.sha1||"")}if(!/^[a-f0-9]{40}$/i.test(contentSha))return json({detail:"Archived source file not found in this snapshot."},404);const rawUrl=base+"content/sha1:"+contentSha+"/raw/";const r=await fetch(rawUrl,{headers:{"User-Agent":"CodeVault-Android/1.0"}});if(!r.ok)return json({detail:"Software Heritage could not retrieve this archived file."},502);const bytes=await r.arrayBuffer();if(bytes.byteLength>300000)return json({detail:"This file is too large to preview in the app."},413);return json({repository:origin,platform:"software_heritage",path,language:path.split(".").pop(),source_url:rawUrl,content:new TextDecoder().decode(bytes),size:bytes.byteLength})}
   const files=nodes.map(x=>({path:x.path,size:x.size,category:classify(x.path),language:classify(x.path)==="source"?(x.path.split(".").pop()||"").toUpperCase():"",sha1:x.sha1}));
   return json({repository:origin,platform:"software_heritage",branch:branchName,snapshot_id:snapshotId,count:files.length,source_count:files.filter(x=>x.category==="source").length,files,truncated:queue.length>0||nodes.length>=1000});
  }catch(e){return json({detail:"Could not browse archived source: "+(e instanceof Error?e.message:"Software Heritage request failed")},502)}

@@ -6,9 +6,9 @@ CodeVault is a native Android source-code discovery, inspection, notebook and PD
 
 - **Cloudflare Workers Free plan — primary application backend:** all ordinary application traffic and APIs, authentication/device enrollment, federated repository search, repository tree listing, individual source-file retrieval, snippets, catalog reads, and coordination of Neon/D1 synchronization. The implementation must stay within Free-plan CPU, memory, request and subrequest limits. Do not require Workers Paid features.
 - **Neon PostgreSQL — primary server database:** repository metadata, source-file metadata, collections, export history and transactional sync outbox.
-- **Cloudflare D1 — edge mirror/read model:** receives Neon outbox events and serves the edge projection.
+- **Cloudflare D1 — edge mirror/read model and device registry:** stores SHA-256 hashes of enrolled device keys, receives bounded Neon outbox batches through a five-minute Cloudflare Cron Trigger, and serves the edge projection.
 - **Android SQLite — local notebook database:** local snippet storage and offline notebook access.
-- **Render Free service — PDF processor only:** receives PDF export requests through the Cloudflare gateway; performs source compilation into PDFs, page composition, PDF branding and ZIP packaging/delivery. It must not own authentication, general application APIs, repository search/browsing, snippets, or normal app traffic. Android must never call Render directly.
+- **Render Free service — PDF processor only:** accepts export requests only when forwarded by the authenticated Cloudflare gateway; performs source compilation into PDFs, page composition, PDF branding and ZIP packaging/delivery. Its public export routes reject requests without the shared gateway secret. It must not own authentication, general application APIs, repository search/browsing, snippets, or database synchronization. Android must never call Render directly.
 
 ## Source discovery and inspection
 
@@ -35,7 +35,7 @@ Only this PDF workflow is routed from Cloudflare to Render.
 
 - Cloudflare Workers must remain on the **Free plan**. Optimize the Worker rather than requiring a paid upgrade.
 - Render remains on its existing **Free plan** and is reserved exclusively for PDF processing.
-- GitHub Actions deploys the Worker and Android APK and configures the Render PDF processor.
+- GitHub Actions deploys the Worker and Android APK and configures the Render PDF processor. The Worker uses a five-minute Cron Trigger and bounded outbox batches to synchronize Neon to D1 within Free-plan constraints.
 - The Android release APK must remain at or below **150 MB**.
 - Secrets belong in GitHub Actions or the relevant provider's secret store; never print or commit secret values.
 - The production app API is authenticated. The health endpoint is available for deployment checks.

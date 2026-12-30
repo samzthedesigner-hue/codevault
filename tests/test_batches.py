@@ -34,3 +34,15 @@ def test_pdf_source_filter_excludes_readmes_and_documentation():
     assert not is_source_candidate("LICENSE")
     assert is_source_candidate("src/main.py")
     assert is_source_candidate("config/settings.yaml")
+
+def test_huggingface_datasets_are_not_treated_as_source_repositories():
+    import asyncio
+    import pytest
+    from app.mirror import download_source_files
+    with pytest.raises(ValueError, match="not source-code repositories"):
+        asyncio.run(download_source_files({
+            "platform": "huggingface",
+            "kind": "dataset",
+            "full_name": "example/dataset",
+            "url": "https://huggingface.co/datasets/example/dataset",
+        }))

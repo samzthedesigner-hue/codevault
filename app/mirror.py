@@ -4,7 +4,13 @@ import httpx
 from .config import settings
 from .languages import language_for_path, should_ignore
 
-SKIP_NAMES={"LICENSE","NOTICE","COPYING","PATENTS","CODE_OF_CONDUCT","CONTRIBUTING"}
+SKIP_NAMES={"LICENSE","NOTICE","COPYING","PATENTS","CODE_OF_CONDUCT","CONTRIBUTING","README"}
+DOCUMENTATION_EXTENSIONS={".md",".mdx",".rst",".txt",".adoc"}
+
+def is_source_candidate(path):
+    from pathlib import PurePosixPath
+    name=PurePosixPath(path).name
+    return bool(language_for_path(path)) and not should_ignore(path) and PurePosixPath(path).suffix.lower() not in DOCUMENTATION_EXTENSIONS and name.upper().split(".")[0] not in SKIP_NAMES
 LANG_HINTS={"python":"Python","py":"Python","javascript":"JavaScript","js":"JavaScript","typescript":"TypeScript","ts":"TypeScript","java":"Java","kotlin":"Kotlin","kt":"Kotlin","c++":"C++","cpp":"C++","c":"C","go":"Go","golang":"Go","rust":"Rust","rs":"Rust","php":"PHP","ruby":"Ruby","swift":"Swift","c#":"C#","csharp":"C#"}
 
 def infer_sample_language(row,code):
@@ -158,7 +164,7 @@ async def download_software_heritage(repo):
                 if entry.get("type")=="dir": pending.append((path,entry["target"]))
                 elif entry.get("type")=="file":
                     lang=language_for_path(path)
-                    if not lang or should_ignore(path) or entry.get("length",0)>settings.max_file_bytes: continue
+                    if not is_source_candidate(path) or entry.get("length",0)>settings.max_file_bytes: continue
                     files.append({"path":path,"language":lang,"repository":origin,"application":repo.get("name",origin),"platform":"software_heritage","repository_url":repo.get("url",origin),"source_url":f"https://archive.softwareheritage.org/browse/content/{entry['target']}/","raw_url":f"{api}/content/{entry['target']}/raw/","sha":entry.get("target"),"size":entry.get("length",0),"license":None,"record_kind":"file"})
                     if len(files)>=settings.max_files_per_repository: break
         sem=asyncio.Semaphore(6)
@@ -199,8 +205,7 @@ async def download_source_files(repo):
     candidates=[]
     for f in entries:
         lang=language_for_path(f["path"])
-        if not lang or should_ignore(f["path"]): continue
-        if f["path"].split("/")[-1].upper() in SKIP_NAMES: continue
+        if not is_source_candidate(f["path"]): continue
         if f.get("size",0)>settings.max_file_bytes: continue
         candidates.append({**f,"language":lang,"repository":repo["full_name"],"application":repo.get("name",repo["full_name"]),"platform":repo["platform"],"repository_url":repo["url"],"license":repo.get("license"),"record_kind":"file"})
         if len(candidates)>=settings.max_files_per_repository: break

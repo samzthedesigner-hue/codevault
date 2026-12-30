@@ -469,13 +469,13 @@ class MainActivity : FragmentActivity() {
   root.addView(label("Actual files · descriptions and promotional README text are kept separate from source code",12f,muted),top(6))
   val filters=android.widget.GridLayout(this).apply{columnCount=3;useDefaultMargins=false}
   val files=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+  var allRows=JSONArray()
   root.addView(filters,top(10))
   root.addView(label("Ready to copy source files",11f,muted).apply{tag="repository-copy-progress"},top(6))
   root.addView(button("COPY ALL SOURCE CODE FILES"){copyAllRepositorySource(repo,allRows)},top(8))
   root.addView(label("Copies all source-category files returned for this repository into one clipboard entry, separated by file paths.",10f,muted),top(4))
   root.addView(files,top(10))
   root.addView(button("Back to search"){showSearch()},top(12))
-  var allRows=JSONArray()
   var category="source"
   fun render(){
    files.removeAllViews()

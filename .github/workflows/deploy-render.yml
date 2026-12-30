@@ -23,6 +23,7 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$RENDER_API_KEY" || { echo "RENDER_API_KEY is missing"; exit 1; }
-          payload="$(jq -n --arg db "$DATABASE_URL" --arg hf "$HF_ACCESS_TOKEN" '[{key:"DATABASE_URL",value:$db},{key:"HF_ACCESS_TOKEN",value:$hf},{key:"APP_ENV",value:"production"}] | map(select(.value != ""))')"
+          test -n "$APP_ACCESS_PASSWORD" || { echo "APP_ACCESS_PASSWORD is missing; refusing to expose the PDF processor without gateway authentication."; exit 1; }
+          payload="$(jq -n --arg db "$DATABASE_URL" --arg hf "$HF_ACCESS_TOKEN" --arg gateway "$APP_ACCESS_PASSWORD" '{[{key:"DATABASE_URL",value:$db},{key:"HF_ACCESS_TOKEN",value:$hf},{key:"APP_ACCESS_PASSWORD",value:$gateway},{key:"APP_ENV",value:"production"}] | map(select(.value != ""))}')"
           curl --fail-with-body --silent --show-error -X PUT "https://api.render.com/v1/services/srv-dcppo18ae00c739et47g/env-vars" -H "Authorization: Bearer $RENDER_API_KEY" -H "Content-Type: application/json" --data "$payload" > "$RUNNER_TEMP/render-env-update.json"
           echo "Render is configured only for PDF processing; app authentication and normal API traffic remain on Cloudflare."

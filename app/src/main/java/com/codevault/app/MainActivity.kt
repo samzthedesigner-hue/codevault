@@ -213,6 +213,7 @@ class MainActivity : FragmentActivity() {
   toolbar.addView(button("Export"){exportSnippets()},LinearLayout.LayoutParams(0,dp(54),1f))
   toolbar.addView(button("Import"){importSnippets()},LinearLayout.LayoutParams(0,dp(54),1f))
   root.addView(toolbar,top(10))
+  root.addView(button("Lock CodeVault"){auth="";serverConnected=false;showLogin()},top(8))
   root.addView(button("Clear all snippets"){confirmClearAll()},top(8))
   root.addView(label("Add or edit snippet",13f,muted,true),top(16))
   titleInput=input("Snippet name");languageInput=input("Language (Kotlin, Python, SQL…)");tagsInput=input("Tags, separated by commas")

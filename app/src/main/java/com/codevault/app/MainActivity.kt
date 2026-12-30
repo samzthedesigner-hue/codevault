@@ -72,7 +72,7 @@ class MainActivity : FragmentActivity() {
  private fun layout():LinearLayout{
   val scroll=ScrollView(this).apply{setBackgroundColor(navy)}
   root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(24),dp(20),dp(28));setBackgroundColor(navy)}
-  scroll.addView(root);setContentView(scroll);return root
+  scroll.addView(root);setContentView(scroll);scroll.post{scroll.scrollTo(0,0)};return root
  }
  private fun connectToCloudflare(){
   request("GET","/health"){data,err->

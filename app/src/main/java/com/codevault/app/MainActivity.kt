@@ -72,7 +72,7 @@ class MainActivity : FragmentActivity() {
  private fun layout():LinearLayout{
   val scroll=ScrollView(this).apply{setBackgroundColor(navy)}
   root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(24),dp(20),dp(28));setBackgroundColor(navy)}
-  scroll.addView(root);setContentView(scroll);scroll.post{scroll.scrollTo(0,0)};return root
+  scroll.addView(root);setContentView(scroll);return root
  }
  private fun connectToCloudflare(){
   request("GET","/health"){data,err->
@@ -381,7 +381,7 @@ class MainActivity : FragmentActivity() {
   card.addView(label("Repository match · source files are opened inside CodeVault",11f,muted),top(6))
   card.addView(button("VIEW SOURCE CODE"){browseRepositoryFiles(item)},top(10))
   val selectionKey=item.optString("platform")+":"+item.optString("full_name")
-  card.addView(CheckBox(this).apply{text="Include source files in PDF archive";setTextColor(muted);buttonTintList=android.content.res.ColorStateList.valueOf(blue);isChecked=selectedRepositories.containsKey(selectionKey);setOnCheckedChangeListener{_,checked->if(checked){if(selectedRepositories.size>=20){isChecked=false;toast("PDF export accepts up to 20 repositories per archive. Remove one selection first.");}else selectedRepositories[selectionKey]=JSONObject(item.toString())}else selectedRepositories.remove(selectionKey)}},top(6))
+  card.addView(CheckBox(this).apply{text="Include source files in PDF archive";setTextColor(muted);buttonTintList=android.content.res.ColorStateList.valueOf(blue);isChecked=selectedRepositories.containsKey(selectionKey);setOnCheckedChangeListener{_,checked->if(checked){if(selectedRepositories.size>=50){isChecked=false;toast("PDF export accepts up to 50 repositories per archive. Remove one selection first.");}else selectedRepositories[selectionKey]=JSONObject(item.toString())}else selectedRepositories.remove(selectionKey)}},top(6))
   results.addView(card,top(10))
  }
  private fun createPdfArchive(){

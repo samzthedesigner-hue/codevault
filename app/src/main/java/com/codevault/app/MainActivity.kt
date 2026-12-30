@@ -531,6 +531,7 @@ class MainActivity : FragmentActivity() {
    val payload=JSONObject().put("platform",repo.optString("platform"))
     .put("full_name",repo.optString("full_name")).put("branch",repo.optString("default_branch","main"))
      .put("kind",repo.optString("kind","repository")).put("path",file.optString("path"))
+   .put("sha1",file.optString("sha1"))
     .put("origin_url",repo.optString("origin_url",repo.optString("url"))).put("snapshot_id",repo.optString("snapshot_id"))
    request("POST","/api/repository/file",payload){data,err->
     if(err!=null){failed++}
@@ -560,6 +561,8 @@ class MainActivity : FragmentActivity() {
   val payload=JSONObject().put("platform",repo.optString("platform"))
    .put("full_name",repo.optString("full_name")).put("branch",repo.optString("default_branch","main"))
    .put("kind",repo.optString("kind","repository")).put("path",file.optString("path"))
+    .put("sha1",file.optString("sha1"))
+   .put("origin_url",repo.optString("origin_url",repo.optString("url"))).put("snapshot_id",repo.optString("snapshot_id"))
   toast("Opening source file…")
   request("POST","/api/repository/file",payload){data,err->
    if(err!=null){toast("Could not open source file: $err");return@request}

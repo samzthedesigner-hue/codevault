@@ -69,9 +69,9 @@ if(!r.ok&&p==="github"&&(r.status===403||r.status===429)){
   const fr=await fetch(fallback,{headers});
   if(fr.ok){
     const tree=await fr.json<any>();
-    const flattened:any[]=[];
-    const walk=(entries:any[],base="")=>{for(const entry of entries||[]){const path=base?base+"/"+entry.name:entry.name;if(entry.type==="directory"){flattened.push({path,type:"tree"});walk(entry.files||[],path)}else flattened.push({path,type:"blob",size:entry.size||0})}};
-    walk(tree.files||[]);data={tree:flattened};
+    const flattened:any[]=[];let visited=0;
+    const walk=(entries:any[],base="",depth=0)=>{if(depth>20||visited>=1000)return;for(const entry of entries||[]){if(visited>=1000)break;visited++;const path=base?base+"/"+entry.name:entry.name;if(entry.type==="directory"){flattened.push({path,type:"tree"});if(depth<20)walk(entry.files||[],path,depth+1)}else flattened.push({path,type:"blob",size:entry.size||0})}};
+    walk(tree.files||[]);if(visited>=1000)sourceTreeTruncated=true;data={tree:flattened};
   }
 }
 if(!data&&p==="github"&&(r.status===403||r.status===429)){

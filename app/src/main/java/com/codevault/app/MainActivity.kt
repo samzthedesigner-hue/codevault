@@ -621,7 +621,7 @@ class MainActivity : FragmentActivity() {
  private fun showMirror(){
   layout()
   root.addView(label("SERVER DATABASE MIRROR",22f,white,true),match())
-  root.addView(label("Local SQL copy of saved source files and code snippets only. Repository descriptions, metadata and datasets are excluded.",12f,muted),top(6))
+  root.addView(label("Local SQL mirror of Neon and D1 repositories, source files, collections, exports, metadata, snippets and synchronization records. Every mirrored record can be inspected, copied and saved to the notebook.",12f,muted),top(6))
   val q=input("Search mirrored records");root.addView(q,top(14))
   val mirrorList=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL};root.addView(mirrorList,top(12))
   fun render(query:String){

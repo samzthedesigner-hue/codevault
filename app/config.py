@@ -11,7 +11,7 @@ class Settings(BaseSettings):
     app_access_password: str = ""
     d1_worker_url: str = ""
     sync_secret: str = ""
-    max_repositories_per_export: int = 20
+    max_repositories_per_export: int = 50
     max_files_per_repository: int = 5000
     max_file_bytes: int = 300_000
     max_total_download_bytes: int = 50_000_000

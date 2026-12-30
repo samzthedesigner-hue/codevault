@@ -103,7 +103,13 @@ jobs:
           repository.raise_for_status()
           tree=repository.json()
           assert tree.get("count",0)>0 and any(item.get("category")=="source" for item in tree.get("files",[])), "Ghidra repository file browser returned no source files"
-          print("Authenticated GitHub repository browsing (NationalSecurityAgency/ghidra): PASS; files="+str(tree.get("count",0)))
+          source=next((item for item in tree.get("files",[]) if item.get("category")=="source" and item.get("size",0)<200000),None)
+          assert source, "Ghidra repository has no small source file to inspect"
+          opened=requests.post(base+"/api/repository/file",headers=headers,json={"platform":"github","full_name":"NationalSecurityAgency/ghidra","branch":"master","kind":"repository","path":source["path"]},timeout=60)
+          opened.raise_for_status(); assert opened.json().get("content"), "In-app source file endpoint returned empty content"
+          datasets=requests.post(base+"/api/search",headers=headers,json={"query":"squad","language":"All","limit":5,"page":1,"platforms":["huggingface"]},timeout=60)
+          datasets.raise_for_status(); assert any(item.get("kind")=="dataset" for item in datasets.json().get("results",[])), "Hugging Face dataset search returned no datasets"
+          print("Authenticated GitHub repository listing and direct source-file open: PASS; Hugging Face dataset discovery: PASS; files="+str(tree.get("count",0)))
           for path in ("/api/catalog","/api/snippets","/api/diagnostics/database"):
               response=requests.get(base+path,headers=headers,timeout=45); response.raise_for_status()
           marker="CI smoke "+str(uuid.uuid4())

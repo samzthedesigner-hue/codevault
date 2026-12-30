@@ -261,47 +261,73 @@ class MainActivity : FragmentActivity() {
   status.text="${snippets.size} local snippets · ${vault.mirrorCount()} mirrored records"
  }
  private fun syncServerDatabases(){
-  status.text="Syncing Neon PostgreSQL and Cloudflare D1…"
+  status.text="Syncing all Neon PostgreSQL and Cloudflare D1 records…"
   request("GET","/api/catalog"){data,err->
    if(err!=null){status.text="Sync failed";toast("Server mirror sync failed: $err");return@request}
    Thread {
     try{
-    vault.purgeDiagnosticMirrorItems()
-    var saved=0
-    val neon=data?.optJSONObject("neon")?:JSONObject()
-    val files=neon.optJSONArray("source_files")?:JSONArray()
-    for(i in 0 until files.length()){
-     val p=files.getJSONObject(i)
-     val recordKind=p.optString("record_kind","file").lowercase()
-     if(recordKind in setOf("dataset_sample","dataset","repository","directory","metadata"))continue
-     val content=p.optString("content_text").ifBlank{p.optString("content_preview")}
-     if(content.isBlank())continue
-     val id="neon-file-"+p.optString("id")
-     vault.upsertMirror(id,"Neon PostgreSQL","source_file",p.optString("filename",p.optString("path")),p.optString("repository_name")+" · "+p.optString("language"),content,p);saved++
-    }
-    val serverSnippets=neon.optJSONArray("code_snippets")?:JSONArray()
-    for(i in 0 until serverSnippets.length()){
-     val p=serverSnippets.getJSONObject(i)
-     val tags=p.optJSONArray("tags")?:JSONArray()
-     if(p.optString("title").startsWith("[CodeVault Sync Probe]")||tags.toString().contains("system-probe"))continue
-     val code=p.optString("code")
-     if(code.isBlank())continue
-     vault.upsertMirror("neon-code-snippet-"+p.optString("id"),"Neon PostgreSQL","code_snippet",p.optString("title"),p.optString("language"),code,p);saved++
-    }
-    val edge=data?.optJSONObject("cloudflare_d1")?:JSONObject()
-    val edgeSnippets=edge.optJSONArray("code_snippets")?:JSONArray()
-    for(i in 0 until edgeSnippets.length()){
-     val p=edgeSnippets.getJSONObject(i)
-     val tags=p.optJSONArray("tags")?:JSONArray()
-     if(p.optString("title").startsWith("[CodeVault Sync Probe]")||tags.toString().contains("system-probe"))continue
-     vault.upsertMirror("d1-code-snippet-"+p.optString("id"),"Cloudflare D1","code_snippet",p.optString("title"),p.optString("language"),p.optString("code"),p);saved++
-    }
-    runOnUiThread{val edgeReady=edge.optBoolean("available",false);status.text="$saved records mirrored · Neon connected · Cloudflare D1 "+if(edgeReady)"connected" else "not connected";toast(if(edgeReady)"Neon and Cloudflare D1 mirrored locally" else "Neon mirrored; Cloudflare D1 is not connected yet")}
+     vault.purgeDiagnosticMirrorItems()
+     var saved=0
+     fun mirrorRows(rows:JSONArray?,source:String,kind:String,titleOf:(JSONObject)->String,subtitleOf:(JSONObject)->String,contentOf:(JSONObject)->String){
+      if(rows==null)return
+      for(i in 0 until rows.length()){
+       val p=rows.optJSONObject(i)?:continue
+       val tags=p.optJSONArray("tags")?.toString().orEmpty()
+       if(p.optString("title").startsWith("[CodeVault Sync Probe]")||tags.contains("system-probe")||p.optString("entity_id").contains("system-probe"))continue
+       val recordId=p.optString("id").ifBlank{p.optString("event_id").ifBlank{p.optString("key").ifBlank{i.toString()}}}
+       val title=titleOf(p).ifBlank{"$kind $recordId"}
+       val subtitle=subtitleOf(p)
+       val content=contentOf(p).ifBlank{p.toString(2)}
+       vault.upsertMirror("$source-$kind-$recordId",source,kind,title,subtitle,content,p)
+       saved++
+      }
+     }
+     val neon=data?.optJSONObject("neon")?:JSONObject()
+     mirrorRows(neon.optJSONArray("repositories"),"Neon PostgreSQL","repository",
+      {it.optString("full_name",it.optString("name"))},
+      {it.optString("platform")+" · "+it.optString("primary_language")+" · "+it.optString("stars")+" stars"},
+      {it.optString("description").ifBlank{it.toString(2)}})
+     mirrorRows(neon.optJSONArray("source_files"),"Neon PostgreSQL","source_file",
+      {it.optString("filename",it.optString("path"))},
+      {it.optString("repository_name")+" · "+it.optString("language")+" · "+it.optString("record_kind")},
+      {it.optString("content_text").ifBlank{it.optString("content_preview")}})
+     mirrorRows(neon.optJSONArray("collections"),"Neon PostgreSQL","collection",
+      {it.optString("name")},{it.optString("status")},{it.toString(2)})
+     mirrorRows(neon.optJSONArray("collection_items"),"Neon PostgreSQL","collection_item",
+      {it.optString("repository_name")+"/"+it.optString("path")},
+      {it.optString("platform")+" · "+it.optString("language")},{it.toString(2)})
+     mirrorRows(neon.optJSONArray("export_jobs"),"Neon PostgreSQL","export_job",
+      {it.optString("id")},{it.optString("status")+" · "+it.optInt("total_entries")+" files · "+it.optInt("total_pdfs")+" PDFs"},{it.toString(2)})
+     mirrorRows(neon.optJSONArray("export_files"),"Neon PostgreSQL","export_file",
+      {it.optString("file_name")},{it.optString("job_id")+" · "+it.optLong("file_size")+" bytes"},{it.toString(2)})
+     mirrorRows(neon.optJSONArray("app_meta"),"Neon PostgreSQL","app_meta",
+      {it.optString("key")},{it.optString("updated_at")},{it.optString("value").ifBlank{it.toString(2)}})
+     mirrorRows(neon.optJSONArray("code_snippets"),"Neon PostgreSQL","code_snippet",
+      {it.optString("title")},{it.optString("language")},{it.optString("code").ifBlank{it.toString(2)}})
+     mirrorRows(neon.optJSONArray("sync_outbox"),"Neon PostgreSQL","sync_outbox",
+      {it.optString("entity_type")+" · "+it.optString("entity_id")},
+      {it.optString("operation")+" · "+it.optString("created_at")},
+      {it.optString("payload_preview").ifBlank{it.toString(2)}})
+     val edge=data?.optJSONObject("cloudflare_d1")?:JSONObject()
+     mirrorRows(edge.optJSONArray("repositories"),"Cloudflare D1","repository_projection",
+      {it.optString("full_name",it.optString("name"))},
+      {it.optString("platform")+" · "+it.optString("primary_language")+" · "+it.optString("stars")+" stars"},
+      {it.optString("description").ifBlank{it.toString(2)}})
+     mirrorRows(edge.optJSONArray("sync_events"),"Cloudflare D1","sync_event",
+      {it.optString("entity_type")+" · "+it.optString("entity_id")},
+      {it.optString("operation")+" · "+it.optString("created_at")},
+      {it.optString("payload_preview").ifBlank{it.toString(2)}})
+     mirrorRows(edge.optJSONArray("code_snippets"),"Cloudflare D1","code_snippet",
+      {it.optString("title")},{it.optString("language")},{it.optString("code").ifBlank{it.toString(2)}})
+     runOnUiThread{
+      val edgeReady=edge.optBoolean("available",false)
+      status.text="$saved records mirrored · Neon connected · Cloudflare D1 "+if(edgeReady)"connected" else "not connected"
+      toast(if(edgeReady)"All returned Neon and Cloudflare D1 records mirrored locally" else "Neon mirrored; Cloudflare D1 is not connected yet")
+     }
     }catch(e:Exception){runOnUiThread{status.text="Mirror sync failed";toast("Mirror data error: ${e.message}")}}
    }.start()
   }
  }
-
  private fun showSearch(){
   screenState="search";refreshAction=null
   layout()

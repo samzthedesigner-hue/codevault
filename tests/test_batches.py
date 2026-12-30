@@ -25,3 +25,12 @@ def test_notebook_export_extracts_code_cells_only():
     assert "print('hello')" in source
     assert "result = value * 2" in source
     assert "explanatory text" not in source
+
+def test_pdf_source_filter_excludes_readmes_and_documentation():
+    from app.mirror import is_source_candidate
+    assert not is_source_candidate("README.md")
+    assert not is_source_candidate("docs/guide.rst")
+    assert not is_source_candidate("CONTRIBUTING.md")
+    assert not is_source_candidate("LICENSE")
+    assert is_source_candidate("src/main.py")
+    assert is_source_candidate("config/settings.yaml")

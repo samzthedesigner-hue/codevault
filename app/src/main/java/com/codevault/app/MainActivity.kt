@@ -185,18 +185,36 @@ class MainActivity : FragmentActivity() {
   val prefs=getSharedPreferences("codevault_sync_probe",Context.MODE_PRIVATE)
   if(prefs.getBoolean("completed",false))return
   val marker="CodeVault login sync verification · "+java.util.UUID.randomUUID().toString()
-  val code="CodeVault automatic synchronization check. This small record verifies Android SQLite → Neon PostgreSQL → Cloudflare D1. Probe: "+marker
+  val code="Temporary CodeVault sync verification record. Probe: "+marker
   val localId=vault.saveSnippet(null,"CodeVault Sync Check","Text",JSONArray().put("system-probe"),code)
   val body=JSONObject().put("title","CodeVault Sync Check").put("language","Text")
    .put("tags",JSONArray().put("system-probe")).put("code",code)
   request("POST","/api/snippets",body){saved,err->
-   if(err==null){
-    val serverId=saved?.optString("id").orEmpty()
-    if(serverId.isNotBlank())vault.setServerId(localId,serverId)
-    prefs.edit().putBoolean("completed",true).apply()
-    toast("Automatic sync check saved to Android SQL, Neon and queued for Cloudflare D1")
-   }else{
-    toast("Local sync check saved; server sync will retry after reconnecting: $err")
+   if(err!=null){
+    vault.deleteSnippet(localId.toString())
+    toast("Android-to-server sync probe failed; it was cleaned from the local notebook and will retry.")
+    return@request
+   }
+   val serverId=saved?.optString("id").orEmpty()
+   if(serverId.isBlank()){
+    vault.deleteSnippet(localId.toString())
+    toast("Server did not return a sync record ID; temporary local probe removed.")
+    return@request
+   }
+   vault.setServerId(localId,serverId)
+   request("GET","/api/snippets?q=CodeVault%20Sync%20Check"){read,readErr->
+    val rows=read?.optJSONArray("snippets")?:JSONArray()
+    val verified=readErr==null&&(0 until rows.length()).any{index->
+     val row=rows.optJSONObject(index)
+     row?.optString("id")==serverId&&row.optString("code").contains(marker)
+    }
+    request("DELETE","/api/snippets/"+serverId){_,deleteErr->
+     vault.deleteSnippet(localId.toString())
+     if(verified)prefs.edit().putBoolean("completed",true).apply()
+     if(verified&&deleteErr==null)toast("Android SQLite → Neon PostgreSQL → Cloudflare D1 sync verified; temporary probe cleaned.")
+     else if(verified)toast("Three-database write/read verified; remote probe cleanup will be retried.")
+     else toast("Three-database sync probe could not be fully verified; temporary local probe removed.")
+    }
    }
   }
  }

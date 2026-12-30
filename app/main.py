@@ -53,12 +53,13 @@ async def shutdown():
 @app.get("/health")
 async def health():
     connected = bool(db.pool())
-    return {
+    payload = {
         "status": "ok" if connected else "degraded",
         "service": "codevault-pdf-processor",
         "database": "connected" if connected else "unavailable",
         "scope": "pdf-only",
     }
+    return payload if connected else JSONResponse(payload, status_code=503)
 
 async def _run_export(job_id: str, req: ExportRequest):
     workdir = tempfile.mkdtemp(prefix="codevault-pdf-")

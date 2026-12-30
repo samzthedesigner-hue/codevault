@@ -117,7 +117,7 @@ async def list_repository_files(repo):
             r.raise_for_status()
             return [{"path":x["path"],"size":x.get("size",0),"sha":x.get("sha"),"raw_url":f"https://codeberg.org/{full}/raw/branch/{branch}/{quote(x['path'],safe='/')}","source_url":f"https://codeberg.org/{full}/src/branch/{branch}/{x['path']}"} for x in r.json().get("tree",[]) if x.get("type")=="blob"]
         if platform=="huggingface":
-            kind=repo.get("kind","dataset"); prefix="datasets/" if kind=="dataset" else ""
+            kind=repo.get("kind","model"); prefix="datasets/" if kind=="dataset" else "spaces/" if kind=="space" else ""
             next_url=f"https://huggingface.co/api/{prefix}{full}/tree/{quote(branch,safe='')}"
             params={"recursive":"true","expand":"true","limit":1000}
             files=[]; pages=0

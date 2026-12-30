@@ -128,7 +128,7 @@ async def list_repository_files(repo):
     raise ValueError(f"File listing is not implemented for {platform}")
 
 async def download_software_heritage(repo):
-    origin=repo.get("full_name") or repo.get("url")
+    origin=repo.get("origin_url") or repo.get("url") or repo.get("full_name")
     api="https://archive.softwareheritage.org/api/1"
     headers={"User-Agent":"CodeVault-OpenSource-Discovery/0.1"}
     async with httpx.AsyncClient(timeout=30,follow_redirects=True,headers=headers) as client:

@@ -61,7 +61,7 @@ if(!data&&p==="github"&&(r.status===403||r.status===429)){
         if(pathname.startsWith(treePrefix))type="tree";
         else if(pathname.startsWith(blobPrefix))type="blob";
         if(!type)continue;
-        const path=pathname.slice((type==="tree"?treePrefix:blobPrefix).length).replace(/\\/$/,"");
+        const path=pathname.slice((type==="tree"?treePrefix:blobPrefix).length).replace(/\/$/,"");
         if(!path||path.split("/").some(part=>part===".."||part==="."))continue;
         if(type==="tree"){if(!seen.has(path)&&!queue.includes(path))queue.push(path)}
         else if(!tree.some((x:any)=>x.path===path))tree.push({path,type:"blob"});

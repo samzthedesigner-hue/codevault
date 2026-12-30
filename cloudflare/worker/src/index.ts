@@ -40,11 +40,7 @@ if(!data&&p==="github"&&(r.status===403||r.status===429)){
     const queue=[""];
     const seen=new Set<string>();
     const tree:any[]=[];
-    const escaped=(value:string)=>value.replace(/[.*+?^${}()|[\]\\]/g,"\\if(!data){
-  if(!r.ok)return json({detail:"Could not list repository files: "+r.status+(r.status===403?" (source host rate limit or access restriction)": "")},502);
-  data=await r.json<any>();
-}");
-    const routePattern=new RegExp('href=["\\']/'+escaped(full)+'/(blob|tree)/'+escaped(branch)+'/(.*?)["\\']',"g");
+    const linkPattern=/href=["']([^"']+)["']/g;
     while(queue.length&&seen.size<60&&tree.length<1000){
       const folder=queue.shift()!;
       if(seen.has(folder))continue;
@@ -52,11 +48,16 @@ if(!data&&p==="github"&&(r.status===403||r.status===429)){
       const page=await fetch(base+"/tree/"+branchPath+(folder?"/"+folder.split("/").map(encodeURIComponent).join("/"):""),{headers:{"User-Agent":"CodeVault-Android/1.0","Accept":"text/html"}});
       if(!page.ok)continue;
       const html=await page.text();
-      routePattern.lastIndex=0;
+      linkPattern.lastIndex=0;
       let match:RegExpExecArray|null;
-      while((match=routePattern.exec(html))!==null){
-        const type=match[1],path=decodeURIComponent(match[2].replace(/&amp;/g,"&").split("?")[0]);
-        if(!path||path.startsWith(".")&&path.includes("/../"))continue;
+      while((match=linkPattern.exec(html))!==null){
+        const href=match[1].replace(/&amp;/g,"&").split("?")[0];
+        const treePrefix="/"+full+"/tree/"+branch+"/";
+        const blobPrefix="/"+full+"/blob/"+branch+"/";
+        const type=href.startsWith(treePrefix)?"tree":href.startsWith(blobPrefix)?"blob":"";
+        if(!type)continue;
+        const path=decodeURIComponent(href.slice((type==="tree"?treePrefix:blobPrefix).length));
+      if(!path||path.startsWith(".")&&path.includes("/../"))continue;
         if(type==="tree"){if(!seen.has(path))queue.push(path)}
         else if(!tree.some((x:any)=>x.path===path))tree.push({path,type:"blob"});
         if(tree.length>=1000)break;

@@ -206,7 +206,7 @@ class MainActivity : FragmentActivity() {
     val rows=read?.optJSONArray("snippets")?:JSONArray()
     val verified=readErr==null&&(0 until rows.length()).any{index->
      val row=rows.optJSONObject(index)
-     row?.optString("id")==serverId&&row.optString("code").contains(marker)
+     row!=null&&row.optString("id")==serverId&&row.optString("code").contains(marker)
     }
     request("DELETE","/api/snippets/"+serverId){_,deleteErr->
      vault.deleteSnippet(localId.toString())

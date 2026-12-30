@@ -210,7 +210,7 @@ class MainActivity : FragmentActivity() {
     }
     request("DELETE","/api/snippets/"+serverId){_,deleteErr->
      vault.deleteSnippet(localId.toString())
-     if(verified)prefs.edit().putBoolean("completed",true).apply()
+     if(verified&&deleteErr==null)prefs.edit().putBoolean("completed",true).apply()
      if(verified&&deleteErr==null)toast("Android SQLite → Neon PostgreSQL → Cloudflare D1 sync verified; temporary probe cleaned.")
      else if(verified)toast("Three-database write/read verified; remote probe cleanup will be retried.")
      else toast("Three-database sync probe could not be fully verified; temporary local probe removed.")

@@ -28,7 +28,7 @@ class SearchRequest(BaseModel):
     page:int=Field(default=1,ge=1,le=1000)
     platforms:list[str]|None=None
 class ExportRequest(BaseModel):
-    repositories:list[dict]=Field(min_length=1,max_length=20)
+    repositories:list[dict]=Field(min_length=1,max_length=50)
     batch_size:int=Field(default=50,ge=1,le=500)
 
 class RepositoryBrowseRequest(BaseModel):

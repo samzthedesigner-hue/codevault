@@ -471,7 +471,11 @@ class MainActivity : FragmentActivity() {
   root.addView(label("Actual files · descriptions and promotional README text are kept separate from source code",12f,muted),top(6))
   val filters=android.widget.GridLayout(this).apply{columnCount=3;useDefaultMargins=false}
   val files=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
-  root.addView(filters,top(10));root.addView(files,top(10))
+  root.addView(filters,top(10))
+  root.addView(label("Ready to copy source files",11f,muted).apply{tag="repository-copy-progress"},top(6))
+  root.addView(button("COPY ALL SOURCE CODE FILES"){copyAllRepositorySource(repo,allRows)},top(8))
+  root.addView(label("Copies all source-category files returned for this repository into one clipboard entry, separated by file paths.",10f,muted),top(4))
+  root.addView(files,top(10))
   root.addView(button("Back to search"){showSearch()},top(12))
   var allRows=JSONArray()
   var category="source"
@@ -506,6 +510,52 @@ class MainActivity : FragmentActivity() {
    render()
    if(data?.optBoolean("truncated")==true)files.addView(label("Showing the first 1,000 files returned by the source host.",11f,muted),top(8))
   }
+ }
+
+ private fun copyAllRepositorySource(repo:JSONObject,rows:JSONArray){
+  val sourceFiles=(0 until rows.length()).map{rows.getJSONObject(it)}.filter{it.optString("category")=="source"}
+  if(sourceFiles.isEmpty()){toast("This repository has no source-code files in the current listing");return}
+  val output=StringBuilder()
+  var index=0
+  var failed=0
+  var totalBytes=0
+  val maxBytes=1500000
+  filesProgress("Fetching 0/"+sourceFiles.size+" source files…")
+  fun fetchNext(){
+   if(index>=sourceFiles.size){
+    if(output.isEmpty()){filesProgress("No source files could be copied.");toast("No source files were retrieved");return}
+    copy(output.toString())
+    filesProgress("Copied "+(sourceFiles.size-failed)+" of "+sourceFiles.size+" source files")
+    toast("Copied "+(sourceFiles.size-failed)+" source files"+if(failed>0){"; "+failed+" unavailable or over clipboard limit"}else{""})
+    return
+   }
+   val file=sourceFiles[index++]
+   val payload=JSONObject().put("platform",repo.optString("platform"))
+    .put("full_name",repo.optString("full_name")).put("branch",repo.optString("default_branch","main"))
+    .put("kind",repo.optString("kind","repository")).put("path",file.optString("path"))
+   request("POST","/api/repository/file",payload){data,err->
+    if(err!=null){failed++}
+    else{
+     val text=data?.optString("content").orEmpty()
+     val block="\\n\\n// ===== "+file.optString("path")+" =====\\n"+text
+     val bytes=block.toByteArray(Charsets.UTF_8).size
+     if(text.isNotBlank()&&totalBytes+bytes<=maxBytes){output.append(block);totalBytes+=bytes}
+     else if(text.isNotBlank())failed++
+    }
+    filesProgress("Fetching source files: "+index+"/"+sourceFiles.size+" · "+(sourceFiles.size-failed)+" ready")
+    fetchNext()
+   }
+  }
+  fetchNext()
+ }
+ private fun filesProgress(message:String){
+  val content=findViewById<android.view.ViewGroup>(android.R.id.content) ?: return
+  fun visit(view:android.view.View):TextView?{
+   if(view is TextView && view.tag=="repository-copy-progress")return view
+   if(view is android.view.ViewGroup)for(i in 0 until view.childCount){val found=visit(view.getChildAt(i));if(found!=null)return found}
+   return null
+  }
+  visit(content)?.text=message
  }
  private fun openRepositoryFile(repo:JSONObject,file:JSONObject){
   val payload=JSONObject().put("platform",repo.optString("platform"))

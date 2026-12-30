@@ -44,17 +44,17 @@ async def search_gitlab(client, query, language, limit, page=1):
 
 async def search_huggingface(client, query, language, limit, page=1):
     headers = {"Authorization":f"Bearer {settings.hf_token}"} if settings.hf_token else {}
-    datasets, models = await asyncio.gather(
-        _get_json(client,"https://huggingface.co/api/datasets",headers,{"search":query,"limit":limit,"skip":(page-1)*limit,"sort":"downloads","direction":-1}),
-        _get_json(client,"https://huggingface.co/api/models",headers,{"search":query,"limit":max(1,limit//2),"skip":(page-1)*max(1,limit//2),"sort":"downloads","direction":-1})
+    models, spaces = await asyncio.gather(
+        _get_json(client,"https://huggingface.co/api/models",headers,{"search":query,"limit":limit,"skip":(page-1)*limit,"sort":"downloads","direction":-1}),
+        _get_json(client,"https://huggingface.co/api/spaces",headers,{"search":query,"limit":limit,"skip":(page-1)*limit,"sort":"downloads","direction":-1})
     )
     out=[]
-    for x in datasets or []:
-        ident=x.get("id") or x.get("modelId")
-        if ident: out.append({"platform":"huggingface","kind":"dataset","id":ident,"name":ident.split("/")[-1],"full_name":ident,"description":"Hugging Face dataset","url":f"https://huggingface.co/datasets/{ident}","clone_url":None,"default_branch":"main","language":"Dataset","stars":x.get("downloads",0),"license":None})
     for x in models or []:
         ident=x.get("id") or x.get("modelId")
         if ident: out.append({"platform":"huggingface","kind":"model","id":ident,"name":ident.split("/")[-1],"full_name":ident,"description":"Hugging Face model repository; inspect its files for code and configuration.","url":f"https://huggingface.co/{ident}","clone_url":None,"default_branch":"main","language":"Mixed","stars":x.get("downloads",0),"license":None})
+    for x in spaces or []:
+        ident=x.get("id") or x.get("modelId")
+        if ident: out.append({"platform":"huggingface","kind":"space","id":ident,"name":ident.split("/")[-1],"full_name":ident,"description":"Hugging Face Space","url":f"https://huggingface.co/spaces/{ident}","clone_url":None,"default_branch":"main","language":"Mixed","stars":x.get("likes",0),"license":None})
     return out[:limit]
 
 async def search_codeberg(client, query, language, limit, page=1):

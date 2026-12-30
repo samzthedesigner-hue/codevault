@@ -68,17 +68,28 @@ async def _run_export(job_id: str, req: ExportRequest):
         await db.update_job(job_id, status="mirroring")
         entries = []
         total_bytes = 0
+        limit_reached = False
         for repo in req.repositories:
             try:
                 found = await download_source_files(repo)
                 for item in found:
-                    size = int(item.get("size", 0))
+                    content = item.get("content", "") or ""
+                    size = len(content.encode("utf-8", errors="replace"))
+                    if size == 0:
+                        size = int(item.get("size", 0))
+                    if size > settings.max_file_bytes:
+                        JOBS[job_id]["warnings"].append(
+                            f"{item.get('path', 'source file')}: file exceeded the per-file safety limit and was skipped."
+                        )
+                        continue
                     if total_bytes + size > settings.max_total_download_bytes:
                         JOBS[job_id]["warnings"].append("Download safety limit reached; remaining files were skipped.")
+                        limit_reached = True
                         break
+                    item["size"] = size
                     total_bytes += size
                     entries.append(item)
-                if total_bytes >= settings.max_total_download_bytes:
+                if limit_reached:
                     break
             except Exception as exc:
                 JOBS[job_id]["warnings"].append(

@@ -49,6 +49,8 @@ jobs:
           database_id = "$D1_DATABASE_ID"
           [vars]
           RENDER_PDF_ORIGIN = "https://codevault-web.onrender.com"
+          [triggers]
+          crons = ["*/5 * * * *"]
           EOF
       - name: Install Worker dependencies
         working-directory: cloudflare/worker

@@ -67,5 +67,8 @@ class VaultDatabase(context: Context) : SQLiteOpenHelper(context, "codevault_loc
             null
         )
     }
+    fun pruneMirrorItemsBefore(syncStartedAt:Long) {
+        writableDatabase.delete("mirror_items","synced_at<?",arrayOf(syncStartedAt.toString()))
+    }
     fun mirrorCount():Int { val c=readableDatabase.rawQuery("SELECT COUNT(*) FROM mirror_items",null);c.use{it.moveToFirst();return it.getInt(0)} }
 }

@@ -114,5 +114,7 @@ jobs:
           deleted=requests.delete(base+"/api/snippets/"+item["id"],headers=headers,timeout=30); deleted.raise_for_status()
           pdf=requests.get(base+"/api/pdf/health",timeout=60)
           assert pdf.status_code==200, "Cloudflare could not reach the Render PDF processor"
-          print("Cloudflare biometric device enrollment/catalog/snippets/Neon-D1 diagnostics/PDF gateway: PASS")
+          history=requests.get(base+"/api/exports",headers=headers,timeout=90)
+          history.raise_for_status()
+          print("Cloudflare device-key authentication/repository browsing/catalog/snippets/Neon-D1 diagnostics/Render PDF gateway and persisted archive history: PASS")
           PY

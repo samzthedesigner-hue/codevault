@@ -379,11 +379,7 @@ class MainActivity : FragmentActivity() {
   card.addView(label(name,15f,blue,true),match())
   card.addView(label(item.optString("platform")+" · "+item.optString("kind")+" · "+item.optString("language"),11f,muted),top(4))
   card.addView(label("Repository match · source files are opened inside CodeVault",11f,muted),top(6))
-  if(item.optString("platform")!="software_heritage"){
-   card.addView(button("VIEW SOURCE CODE"){browseRepositoryFiles(item)},top(10))
-  }else{
-   card.addView(label("This source index does not expose an in-app file browser yet.",11f,muted),top(8))
-  }
+  card.addView(button("VIEW SOURCE CODE"){browseRepositoryFiles(item)},top(10))
   val selectionKey=item.optString("platform")+":"+item.optString("full_name")
   card.addView(CheckBox(this).apply{text="Include source files in PDF archive";setTextColor(muted);buttonTintList=android.content.res.ColorStateList.valueOf(blue);isChecked=selectedRepositories.containsKey(selectionKey);setOnCheckedChangeListener{_,checked->if(checked){if(selectedRepositories.size>=20){isChecked=false;toast("PDF export accepts up to 20 repositories per archive. Remove one selection first.");}else selectedRepositories[selectionKey]=JSONObject(item.toString())}else selectedRepositories.remove(selectionKey)}},top(6))
   results.addView(card,top(10))

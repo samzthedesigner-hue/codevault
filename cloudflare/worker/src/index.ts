@@ -73,7 +73,7 @@ if(!data&&p==="github"&&(r.status===403||r.status===429)){
   }catch(error){console.error("GitHub HTML tree fallback failed",error)}
 }
 if(!data){
-  if(!r.ok)return json({detail:"Could not list repository files: "+r.status+(r.status===403?" (GitHub API rate limit; public HTML fallback was also unavailable)": "")},502);
+  if(!r.ok)return json({detail:"Could not list repository files: "+r.status+(r.status===403?" (GitHub is rate-limiting unauthenticated requests. Add a fine-grained GitHub token as the GH_ACCESS_TOKEN repository secret with public repository Metadata: read access, then redeploy.)": "")},502);
   data=await r.json<any>();
 }
 let nodes=p==="github"||p==="codeberg"?data.tree||[]:data;

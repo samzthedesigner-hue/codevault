@@ -68,10 +68,13 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL || secrets.NEON_DATABASE_URL }}
           HF_ACCESS_TOKEN: ${{ secrets.HF_ACCESS_TOKEN }}
           GH_ACCESS_TOKEN: ${{ secrets.GH_ACCESS_TOKEN || secrets.GITHUB_ACCESS_TOKEN }}
+          APP_ACCESS_PASSWORD: ${{ secrets.APP_ACCESS_PASSWORD }}
         run: |
           set -euo pipefail
           test -n "$DATABASE_URL" || { echo "DATABASE_URL/NEON_DATABASE_URL repository secret is missing"; exit 1; }
+          test -n "$APP_ACCESS_PASSWORD" || { echo "APP_ACCESS_PASSWORD repository secret is missing; it protects the Render PDF gateway."; exit 1; }
           printf '%s' "$DATABASE_URL" | npx wrangler secret put DATABASE_URL
+          printf '%s' "$APP_ACCESS_PASSWORD" | npx wrangler secret put APP_ACCESS_PASSWORD
           if [ -n "$HF_ACCESS_TOKEN" ]; then printf '%s' "$HF_ACCESS_TOKEN" | npx wrangler secret put HF_ACCESS_TOKEN; fi
           if [ -n "$GH_ACCESS_TOKEN" ]; then printf '%s' "$GH_ACCESS_TOKEN" | npx wrangler secret put GITHUB_TOKEN; fi
       - name: Deploy Worker

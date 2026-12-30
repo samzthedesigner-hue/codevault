@@ -196,11 +196,7 @@ async def download_source_files(repo):
     if repo["platform"]=="software_heritage":
         return await download_software_heritage(repo)
     if repo["platform"]=="huggingface" and repo.get("kind")=="dataset":
-        try:
-            samples=await download_hf_dataset_samples(repo)
-            if samples: return samples
-        except (httpx.HTTPError,KeyError,ValueError):
-            pass
+        raise ValueError("Hugging Face datasets are not source-code repositories and are excluded from PDF archives.")
     entries=await list_repository_files(repo)
     candidates=[]
     for f in entries:

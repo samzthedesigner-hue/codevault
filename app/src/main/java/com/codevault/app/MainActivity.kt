@@ -270,7 +270,10 @@ class MainActivity : FragmentActivity() {
     val neon=data?.optJSONObject("neon")?:JSONObject()
     val files=neon.optJSONArray("source_files")?:JSONArray()
     for(i in 0 until files.length()){
-     val p=files.getJSONObject(i);val content=p.optString("content_text",p.optString("content_preview"))
+     val p=files.getJSONObject(i)
+     val recordKind=p.optString("record_kind","file").lowercase()
+     if(recordKind in setOf("dataset_sample","dataset","repository","directory","metadata"))continue
+     val content=p.optString("content_text").ifBlank{p.optString("content_preview")}
      if(content.isBlank())continue
      val id="neon-file-"+p.optString("id")
      vault.upsertMirror(id,"Neon PostgreSQL","source_file",p.optString("filename",p.optString("path")),p.optString("repository_name")+" · "+p.optString("language"),content,p);saved++
@@ -486,12 +489,14 @@ class MainActivity : FragmentActivity() {
     files.addView(card,top(8))
    }
   }
-  listOf("source" to "Source code","configuration" to "Config","documentation" to "Docs","assets" to "Assets","other" to "Other","all" to "All files").forEach{(key,titleText)->
+  listOf("source" to "Source","configuration" to "Config","documentation" to "Docs","assets" to "Assets","other" to "Other","all" to "All").forEach{(key,titleText)->
    val params=android.widget.GridLayout.LayoutParams(
     android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED,1f),
     android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED,1f)
    ).apply{width=0;height=dp(46);setMargins(dp(3),dp(3),dp(3),dp(3))}
-   filters.addView(button(titleText){category=key;render()},params)
+   filters.addView(button(titleText){category=key;render()}.apply{
+    textSize=10f;minWidth=0;minHeight=dp(42);setPadding(dp(1),0,dp(1),0)
+   },params)
   }
   files.addView(label("Loading repository file tree…",13f,muted))
   request("POST","/api/repository/files",payload){data,err->
@@ -537,7 +542,7 @@ class MainActivity : FragmentActivity() {
  private fun showMirror(){
   layout()
   root.addView(label("SERVER DATABASE MIRROR",22f,white,true),match())
-  root.addView(label("Local SQL copy of Neon PostgreSQL and Cloudflare D1 records",12f,muted),top(6))
+  root.addView(label("Local SQL copy of saved source files and code snippets only. Repository descriptions, metadata and datasets are excluded.",12f,muted),top(6))
   val q=input("Search mirrored records");root.addView(q,top(14))
   val mirrorList=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL};root.addView(mirrorList,top(12))
   fun render(query:String){
@@ -549,11 +554,12 @@ class MainActivity : FragmentActivity() {
     card.addView(label(item.optString("title"),16f,blue,true),match())
     card.addView(label(item.optString("source_db")+" · "+item.optString("kind")+" · "+item.optString("subtitle"),10f,muted),top(4))
     val body=item.optString("content")
-    val preview=TextView(this).apply{text=body.ifBlank{"No text content stored for this record."};textSize=12f;typeface=Typeface.MONOSPACE;setTextColor(Color.rgb(195,222,255));setPadding(dp(8),dp(8),dp(8),dp(8));setBackgroundColor(Color.rgb(4,13,30));maxLines=12}
+    if(body.isBlank())return@forEach
+    val preview=TextView(this).apply{text=body;textSize=12f;typeface=Typeface.MONOSPACE;setTextColor(Color.rgb(195,222,255));setPadding(dp(8),dp(8),dp(8),dp(8));setBackgroundColor(Color.rgb(4,13,30));maxLines=12}
     card.addView(preview,top(8))
     val actions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
     actions.addView(button("Inspect"){
-     val contentText=body.ifBlank{"No source/code content is stored in this record."}
+     val contentText=body
      val view=TextView(this@MainActivity).apply{text=contentText;textSize=12f;typeface=Typeface.MONOSPACE;setTextColor(white);setPadding(dp(14),dp(10),dp(14),dp(10))}
      val scroll=ScrollView(this@MainActivity).apply{addView(view)}
      android.app.AlertDialog.Builder(this@MainActivity).setTitle(item.optString("title")).setView(scroll).setPositiveButton("Close",null).show()

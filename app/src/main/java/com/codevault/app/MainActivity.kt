@@ -507,7 +507,7 @@ class MainActivity : FragmentActivity() {
    if(err!=null){files.addView(label("Could not list files: $err",13f,muted));return@request}
    allRows=data?.optJSONArray("files")?:JSONArray()
    render()
-   if(data?.optBoolean("truncated")==true)files.addView(label("Showing the first 1,000 files returned by the source host.",11f,muted),top(8))
+   if(data?.optBoolean("truncated")==true)files.addView(label("This listing is limited by the source host or Cloudflare Free request budget; additional files may not be shown.",11f,muted),top(8))
   }
  }
 

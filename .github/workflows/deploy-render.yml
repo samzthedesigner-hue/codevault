@@ -32,7 +32,9 @@ jobs:
             if [ "$code" = "200" ] && jq -e '.scope == "pdf-only" and .database == "connected"' "$RUNNER_TEMP/render-health.json" >/dev/null; then
               direct_code="$(curl --silent --output "$RUNNER_TEMP/render-direct.json" --write-out "%{http_code}" https://codevault-web.onrender.com/api/exports || true)"
               test "$direct_code" = "401" || { echo "Render PDF endpoints are not protected from direct access."; exit 1; }
-              echo "Render health and Neon persistence: PASS; direct unauthenticated PDF access: blocked."
+              gateway_code="$(curl --silent --output "$RUNNER_TEMP/render-gateway.json" --write-out "%{http_code}" -H "X-CodeVault-PDF-Gateway: $APP_ACCESS_PASSWORD" https://codevault-web.onrender.com/api/exports || true)"
+              test "$gateway_code" = "200" || { echo "Render rejected the configured Cloudflare PDF gateway credential."; cat "$RUNNER_TEMP/render-gateway.json" || true; exit 1; }
+              echo "Render health and Neon persistence: PASS; direct unauthenticated PDF access: blocked; authenticated PDF gateway: PASS."
               exit 0
             fi
             sleep 10

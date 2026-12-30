@@ -385,7 +385,7 @@ class MainActivity : FragmentActivity() {
    card.addView(label("This source index does not expose an in-app file browser yet.",11f,muted),top(8))
   }
   val selectionKey=item.optString("platform")+":"+item.optString("full_name")
-  card.addView(CheckBox(this).apply{text="Include source files in PDF archive";setTextColor(muted);buttonTintList=android.content.res.ColorStateList.valueOf(blue);isChecked=selectedRepositories.containsKey(selectionKey);setOnCheckedChangeListener{_,checked->if(checked)selectedRepositories[selectionKey]=JSONObject(item.toString()) else selectedRepositories.remove(selectionKey)}},top(6))
+  card.addView(CheckBox(this).apply{text="Include source files in PDF archive";setTextColor(muted);buttonTintList=android.content.res.ColorStateList.valueOf(blue);isChecked=selectedRepositories.containsKey(selectionKey);setOnCheckedChangeListener{_,checked->if(checked){if(selectedRepositories.size>=20){isChecked=false;toast("PDF export accepts up to 20 repositories per archive. Remove one selection first.");}else selectedRepositories[selectionKey]=JSONObject(item.toString())}else selectedRepositories.remove(selectionKey)}},top(6))
   results.addView(card,top(10))
  }
  private fun createPdfArchive(){
@@ -466,6 +466,8 @@ class MainActivity : FragmentActivity() {
   val payload=JSONObject().put("platform",repo.optString("platform"))
    .put("full_name",repo.optString("full_name")).put("branch",repo.optString("default_branch","main"))
    .put("kind",repo.optString("kind","repository"))
+   .put("origin_url",repo.optString("origin_url",repo.optString("url")))
+   .put("snapshot_id",repo.optString("snapshot_id"))
   layout()
   root.addView(label(repo.optString("full_name"),20f,white,true),match())
   root.addView(label("Actual files · descriptions and promotional README text are kept separate from source code",12f,muted),top(6))
@@ -532,7 +534,8 @@ class MainActivity : FragmentActivity() {
    val file=sourceFiles[index++]
    val payload=JSONObject().put("platform",repo.optString("platform"))
     .put("full_name",repo.optString("full_name")).put("branch",repo.optString("default_branch","main"))
-    .put("kind",repo.optString("kind","repository")).put("path",file.optString("path"))
+     .put("kind",repo.optString("kind","repository")).put("path",file.optString("path"))
+    .put("origin_url",repo.optString("origin_url",repo.optString("url"))).put("snapshot_id",repo.optString("snapshot_id"))
    request("POST","/api/repository/file",payload){data,err->
     if(err!=null){failed++}
     else{

@@ -26,13 +26,13 @@ async function catalog(env:Env,q:string,offset=0,limit=50){
   const fetch=(sql:string,args:any[]=[])=>c.query(sql,args).then(r=>r.rows);
   return{
    source_files:await fetch("SELECT id::text,platform,repository_name,path,filename,language,extension,size_bytes,sha,raw_url,source_url,record_kind,LEFT(COALESCE(content_preview,''),500) AS content_preview,LEFT(COALESCE(content_text,content_preview,''),8000) AS content_text,(length(COALESCE(content_text,content_preview,''))>8000) AS content_truncated,discovered_at FROM source_files WHERE record_kind='file' AND LOWER(COALESCE(extension,'')) NOT IN ('.md','.mdx','.rst','.txt','.adoc') AND LOWER(COALESCE(filename,'')) NOT LIKE 'readme.%' AND ($1='' OR repository_name ILIKE '%'||$1||'%' OR path ILIKE '%'||$1||'%' OR language ILIKE '%'||$1||'%') ORDER BY discovered_at DESC LIMIT $2 OFFSET $3",[query,limit,offset]),
-   code_snippets:await fetch("SELECT id::text,title,language,tags,LEFT(code,8000) AS code,length(code) AS code_size,(length(code)>8000) AS code_truncated,created_at,updated_at FROM code_snippets WHERE NOT ('system-probe'=ANY(tags) OR title ILIKE '[CodeVault Sync Probe]%') AND ($1='' OR title ILIKE '%'||$1||'%' OR language ILIKE '%'||$1||'%' OR code ILIKE '%'||$1||'%') ORDER BY updated_at DESC LIMIT $2 OFFSET $3",[query,limit,offset])
+   code_snippets:await fetch("SELECT id::text,title,language,tags,LEFT(code,8000) AS code,length(code) AS code_size,(length(code)>8000) AS code_truncated,created_at,updated_at FROM code_snippets WHERE NOT ('system-probe'=ANY(tags) OR title ILIKE '[CodeVault Sync Probe]%') AND NOT ('dataset_sample'=ANY(tags) OR 'dataset'=ANY(tags)) AND NOT ('server-mirror'=ANY(tags) AND NOT ('source_file'=ANY(tags) OR 'code_snippet'=ANY(tags))) AND ($1='' OR title ILIKE '%'||$1||'%' OR language ILIKE '%'||$1||'%' OR code ILIKE '%'||$1||'%') ORDER BY updated_at DESC LIMIT $2 OFFSET $3",[query,limit,offset])
   };
  });
  await flush(env);
  let edge:any={code_snippets:[],available:false};
  if(env.DB){
-  const snippets=await env.DB.prepare("SELECT id,title,language,tags,substr(code,1,8000) AS code,length(code) AS code_size,length(code)>8000 AS code_truncated,updated_at FROM code_snippet_projection WHERE NOT (tags LIKE '%system-probe%' OR title LIKE '[CodeVault Sync Probe]%') AND (?='' OR title LIKE '%'||?||'%' OR code LIKE '%'||?||'%') ORDER BY updated_at DESC LIMIT ? OFFSET ?").bind(query,query,query,limit,offset).all();
+  const snippets=await env.DB.prepare("SELECT id,title,language,tags,substr(code,1,8000) AS code,length(code) AS code_size,length(code)>8000 AS code_truncated,updated_at FROM code_snippet_projection WHERE NOT (tags LIKE '%system-probe%' OR title LIKE '[CodeVault Sync Probe]%') AND tags NOT LIKE '%dataset_sample%' AND tags NOT LIKE '%"dataset"%' AND NOT (tags LIKE '%server-mirror%' AND tags NOT LIKE '%source_file%' AND tags NOT LIKE '%code_snippet%') AND (?='' OR title LIKE '%'||?||'%' OR code LIKE '%'||?||'%') ORDER BY updated_at DESC LIMIT ? OFFSET ?").bind(query,query,query,limit,offset).all();
   edge={code_snippets:snippets.results,available:true};
  }
  const arrays=[neon.source_files,neon.code_snippets,edge.code_snippets];

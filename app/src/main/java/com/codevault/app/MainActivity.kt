@@ -537,7 +537,7 @@ class MainActivity : FragmentActivity() {
     if(err!=null){failed++}
     else{
      val text=data?.optString("content").orEmpty()
-     val block="\\n\\n// ===== "+file.optString("path")+" =====\\n"+text
+     val block="\n\n// ===== "+file.optString("path")+" =====\n"+text
      val bytes=block.toByteArray(Charsets.UTF_8).size
      if(text.isNotBlank()&&totalBytes+bytes<=maxBytes){output.append(block);totalBytes+=bytes}
      else if(text.isNotBlank())failed++

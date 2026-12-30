@@ -133,19 +133,23 @@ async def _run_export(job_id: str, req: ExportRequest):
             "status": "completed",
             "total_pdfs": len(pdfs),
             "total_entries": len(entries),
-            "zip_path": zip_path,
-            "pdfs": [os.path.basename(path) for path in pdfs],
-            "workdir": workdir,
         })
+        # The ZIP is already persisted in Neon; keep Render's free instance
+        # memory and ephemeral disk available for the next archive.
+        shutil.rmtree(workdir, ignore_errors=True)
+        JOBS.pop(job_id, None)
     except Exception as exc:
         JOBS[job_id].update({"status": "failed", "error": str(exc)[:500]})
         await db.update_job(job_id, status="failed", error=str(exc)[:500])
         shutil.rmtree(workdir, ignore_errors=True)
+        JOBS.pop(job_id, None)
 
 @app.post("/api/exports", status_code=202)
 async def create_export(req: ExportRequest, background: BackgroundTasks):
     if not db.pool():
         raise HTTPException(503, "PDF archive storage is unavailable; Neon database is not connected.")
+    if any(job.get("status") in {"queued", "mirroring", "compiling"} for job in JOBS.values()):
+        raise HTTPException(429, "A PDF archive is already being processed on the Render Free instance. Check export history and retry when it completes.")
     job_id = str(uuid.uuid4())
     JOBS[job_id] = {
         "id": job_id, "status": "queued", "total_entries": 0,

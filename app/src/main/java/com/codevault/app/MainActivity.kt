@@ -260,9 +260,9 @@ class MainActivity : FragmentActivity() {
   for(item in snippets)list.addView(snippetCard(item),top(10))
   status.text="${snippets.size} local snippets · ${vault.mirrorCount()} mirrored records"
  }
- private fun syncServerDatabases(){
-  status.text="Syncing all Neon PostgreSQL and Cloudflare D1 records…"
-  request("GET","/api/catalog"){data,err->
+ private fun syncServerDatabases(offset:Int=0,totalSaved:Int=0){
+  status.text="Syncing Neon PostgreSQL and Cloudflare D1 records · page "+(offset/50+1)+"…"
+  request("GET","/api/catalog?offset="+offset+"&limit=50"){data,err->
    if(err!=null){status.text="Sync failed";toast("Server mirror sync failed: $err");return@request}
    Thread {
     try{
@@ -321,8 +321,15 @@ class MainActivity : FragmentActivity() {
       {it.optString("title")},{it.optString("language")},{it.optString("code").ifBlank{it.toString(2)}})
      runOnUiThread{
       val edgeReady=edge.optBoolean("available",false)
-      status.text="$saved records mirrored · Neon connected · Cloudflare D1 "+if(edgeReady)"connected" else "not connected"
-      toast(if(edgeReady)"All returned Neon and Cloudflare D1 records mirrored locally" else "Neon mirrored; Cloudflare D1 is not connected yet")
+      val cumulative=totalSaved+saved
+      val more=data?.optJSONObject("pagination")?.optBoolean("has_more",false)?:false
+      if(more){
+       status.text="$cumulative records mirrored · Loading next server database page…"
+       syncServerDatabases(offset+50,cumulative)
+      }else{
+       status.text="$cumulative records mirrored · Neon connected · Cloudflare D1 "+if(edgeReady)"connected" else "not connected"
+       toast(if(edgeReady)"All returned Neon and Cloudflare D1 records mirrored locally" else "Neon mirrored; Cloudflare D1 is not connected yet")
+      }
      }
     }catch(e:Exception){runOnUiThread{status.text="Mirror sync failed";toast("Mirror data error: ${e.message}")}}
    }.start()

@@ -1,26 +1,45 @@
 # CodeVault
 
-A native Android application for personal code snippets plus federated open-source source discovery and archiving. The app UI is Android-only; the backend exposes API endpoints, not a browser dashboard.
+CodeVault is a native Android source-code discovery, inspection, notebook and PDF-archiving application. The Android app is the only user interface; the backend exposes APIs, not a web dashboard.
 
-## Architecture
+## Fixed architecture
 
-- **Android:** native Kotlin app distributed as a signed APK through GitHub Releases. The Code Notebook Vault supports create, edit, search, delete and copy operations.
-- **Render:** FastAPI repository discovery/inspection and heavy PDF/ZIP compilation and delivery. Android wakes the service in the background at startup; normal local notebook use does not wait for it.
-- **Neon PostgreSQL:** primary application database for repositories, source-file metadata, collections, export history and the transactional sync outbox. Completed ZIP archives are persisted in PostgreSQL so downloads survive a Render restart.
-- **Cloudflare Workers + D1:** authenticated edge read model and replication target for Neon outbox events. Worker access uses the same existing app username/password; no separate sync secret is required.
-- **Public source providers:** GitHub, GitLab, Codeberg and Software Heritage use their public interfaces without personal access tokens. Hugging Face discovery and authorized/gated dataset access can use an HF token.
+- **Cloudflare Workers Free plan — primary application backend:** all ordinary application traffic and APIs, authentication/device enrollment, federated repository search, repository tree listing, individual source-file retrieval, snippets, catalog reads, and coordination of Neon/D1 synchronization. The implementation must stay within Free-plan CPU, memory, request and subrequest limits. Do not require Workers Paid features.
+- **Neon PostgreSQL — primary server database:** repository metadata, source-file metadata, collections, export history and transactional sync outbox.
+- **Cloudflare D1 — edge mirror/read model:** receives Neon outbox events and serves the edge projection.
+- **Android SQLite — local notebook database:** local snippet storage and offline notebook access.
+- **Render Free service — PDF processor only:** receives PDF export requests through the Cloudflare gateway; performs source compilation into PDFs, page composition, PDF branding and ZIP packaging/delivery. It must not own authentication, general application APIs, repository search/browsing, snippets, or normal app traffic. Android must never call Render directly.
 
-## Main workflow
+## Source discovery and inspection
 
-1. Search selected source providers by application, framework, capability or language.
-2. Select one or more repositories/datasets.
-3. Inspect source trees, identify supported text-code files and detect their languages.
-4. Deduplicate identical source contents across selected repositories.
-5. Compile the combined entries into numbered PDFs (50 entries per PDF by default; configurable batch sizes are supported).
-6. Download all generated PDF batches in one ZIP.
-7. Review prior exports and download completed archives after service restarts.
+Search providers currently wired into the application include GitHub, GitLab, Codeberg, Hugging Face and Software Heritage. Public repository search does not require paid provider tokens. GitHub browsing can use the configured read-only repository token; Hugging Face token support is for authorized gated/private resources.
 
-Hugging Face dataset extraction scans supported Dataset Viewer configurations and splits, paging through code-bearing rows. Repository-tree mirroring supports GitHub, GitLab, Codeberg and Hugging Face; GitHub's truncated recursive trees use a directory-walk fallback. Software Heritage search results can be resolved through archived snapshots.
+The in-app repository browser separates actual source files from descriptions and promotional README material. Its categories are Source, Config, Docs, Assets, Other and All. Opening a file retrieves its content for in-app reading; copying selected or all source files copies code content rather than repository descriptions. Dataset records and samples must not be mislabeled as ordinary repository source files.
+
+## Notebook
+
+The local notebook supports creating, editing, searching, deleting, copying, importing and exporting snippets. Local notebook access remains available offline. When the Cloudflare service is available, authenticated changes synchronize through Neon and D1.
+
+## PDF archive workflow
+
+1. Search and select up to **50 repositories**.
+2. Inspect supported text source files and eligible code-bearing dataset samples.
+3. Deduplicate identical content.
+4. Compile numbered PDFs (50 entries per PDF by default; supported batch sizes are configurable).
+5. Package the generated PDFs into one ZIP.
+6. Retain export history and completed archives in Neon so downloads survive Render restarts.
+
+Only this PDF workflow is routed from Cloudflare to Render.
+
+## Deployment and plan constraints
+
+- Cloudflare Workers must remain on the **Free plan**. Optimize the Worker rather than requiring a paid upgrade.
+- Render remains on its existing **Free plan** and is reserved exclusively for PDF processing.
+- GitHub Actions deploys the Worker and Android APK and configures the Render PDF processor.
+- The Android release APK must remain at or below **150 MB**.
+- Secrets belong in GitHub Actions or the relevant provider's secret store; never print or commit secret values.
+- The production app API is authenticated. The health endpoint is available for deployment checks.
+- Keep the Android app native and in-app; do not hand users off to external repository websites to inspect source.
 
 ## Local development
 
@@ -30,22 +49,4 @@ Hugging Face dataset extraction scans supported Dataset Viewer configurations an
     cp .env.example .env
     uvicorn app.main:app --reload
 
-The backend serves JSON APIs. Install the Android APK from GitHub Releases to use CodeVault.
-
-## Runtime configuration
-
-Set secrets in provider secret storage; never commit secret values:
-- DATABASE_URL: Neon PostgreSQL connection string.
-- HF_ACCESS_TOKEN: optional Hugging Face token for gated/private datasets you are authorized to access.
-- Cloudflare Worker URL is configured by the deployment workflow; D1 is bound through Wrangler and needs no app-side token.
-- APP_ACCESS_USERNAME and APP_ACCESS_PASSWORD: private Android-app API authentication.
-
-GitHub, GitLab and Codeberg public search/mirroring do not require personal access tokens. Cloudflare deployment credentials belong in GitHub Actions, not the Render runtime.
-
-## Deployment and security
-
-GitHub Actions is the deployment control plane. Provider tokens and database credentials belong in GitHub Actions Secrets. Never commit Render API keys, Cloudflare tokens, Hugging Face tokens, database URLs, passwords or signing material. The production API is protected by HTTP Basic authentication; /health remains available for deployment health checks. The repository is private. Release APKs are signed by the persistent signing key configured for this repository; keep the signing material private and back it up securely.
-
-## Licensing
-
-CodeVault retains source URLs and any available licence metadata. Each source repository's licence governs reuse and redistribution.
+The Render process is intentionally restricted to /health and /api/exports*. All normal application endpoints belong to the Cloudflare Worker.

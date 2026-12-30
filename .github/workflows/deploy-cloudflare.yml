@@ -94,6 +94,11 @@ jobs:
           token="ci-"+uuid.uuid4().hex+uuid.uuid4().hex
           enrolled=requests.post(base+"/api/device/enroll",json={"token":token},timeout=20); enrolled.raise_for_status()
           headers={"Authorization":"Bearer "+token}
+          repository=requests.post(base+"/api/repository/files",headers=headers,json={"platform":"github","full_name":"NationalSecurityAgency/ghidra","branch":"master","kind":"repository"},timeout=90)
+          repository.raise_for_status()
+          tree=repository.json()
+          assert tree.get("count",0)>0 and any(item.get("category")=="source" for item in tree.get("files",[])), "Ghidra repository file browser returned no source files"
+          print("Authenticated GitHub repository browsing (NationalSecurityAgency/ghidra): PASS; files="+str(tree.get("count",0)))
           for path in ("/api/catalog","/api/snippets","/api/diagnostics/database"):
               response=requests.get(base+path,headers=headers,timeout=45); response.raise_for_status()
           marker="CI smoke "+str(uuid.uuid4())

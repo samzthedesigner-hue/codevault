@@ -645,18 +645,18 @@ class MainActivity : FragmentActivity() {
     },LinearLayout.LayoutParams(0,dp(44),1f))
     actions.addView(button("Copy"){if(body.isBlank())toast("This record has no source/code content") else copy(body)},LinearLayout.LayoutParams(0,dp(44),1f))
     actions.addView(button("Save"){
-     if(body.isBlank()){toast("Only actual source/code records can be saved");return@button}
+     if(body.isBlank()){toast("This mirrored record has no content to save");return@button}
      val title=item.optString("title").take(160).ifBlank{"Saved source code"}
      val kind=item.optString("kind");val lang=if(kind=="source_file"||kind=="code_snippet")item.optString("subtitle").substringAfterLast("·").trim().take(60).ifBlank{"Other"} else "JSON"
      if(serverConnected){
-      val payload=JSONObject().put("title",title).put("language",lang).put("tags",JSONArray().put("server-mirror")).put("code",body)
+      val payload=JSONObject().put("title",title).put("language",lang).put("tags",JSONArray().put("server-mirror").put(kind)).put("code",body)
       request("POST","/api/snippets",payload){saved,err->
        val localId=vault.saveSnippet(null,title,lang,JSONArray().put("server-mirror").put(kind),body)
        if(err==null){val remoteId=saved?.optString("id").orEmpty();if(remoteId.isNotBlank())vault.setServerId(localId,remoteId);toast("Source saved to Android SQL, Neon and Cloudflare D1")}
        else toast("Source saved locally; server sync failed: $err")
       }
      }else{
-      vault.saveSnippet(null,title,lang,JSONArray().put("server-mirror"),body)
+      vault.saveSnippet(null,title,lang,JSONArray().put("server-mirror").put(kind),body)
       toast("Source saved to this device; connect to sync server databases")
      }
     },LinearLayout.LayoutParams(0,dp(44),1f))

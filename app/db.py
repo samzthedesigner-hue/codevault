@@ -65,11 +65,11 @@ async def save_export_entries(job_id, entries, pdfs, batch_size=50):
                 )
                 await conn.execute(
                     """INSERT INTO source_files(
-                        "repository_id,platform,repository_name,path,filename,language,extension,size_bytes,sha,raw_url,source_url,record_kind,content_preview,content_text)
-                    "VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
-                    "ON CONFLICT(platform,repository_name,path,record_kind) DO UPDATE SET 
-                    "size_bytes=EXCLUDED.size_bytes,sha=EXCLUDED.sha,source_url=EXCLUDED.source_url,
-                    "content_preview=EXCLUDED.content_preview,content_text=EXCLUDED.content_text""",
+                        repository_id,platform,repository_name,path,filename,language,extension,size_bytes,sha,raw_url,source_url,record_kind,content_preview,content_text)
+                    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+                    ON CONFLICT(platform,repository_name,path,record_kind) DO UPDATE SET 
+                    size_bytes=EXCLUDED.size_bytes,sha=EXCLUDED.sha,source_url=EXCLUDED.source_url,
+                    content_preview=EXCLUDED.content_preview,content_text=EXCLUDED.content_text""",
                     repository_id, item["platform"], item["repository"], item["path"],
                     item["path"].split("/")[-1], item["language"], PurePosixPath(item["path"]).suffix,
                     item.get("size", 0), item.get("sha"), item.get("raw_url"), item.get("source_url"),
@@ -108,8 +108,8 @@ async def get_job(job_id):
     async with _pool.acquire() as conn:
         row = await conn.fetchrow(
             """SELECT id::text,status,batch_size,total_entries,total_pdfs,processed_entries,error,warnings,
-            "created_at,started_at,completed_at,(archive_bytes IS NOT NULL) AS has_archive 
-            "FROM export_jobs WHERE id=$1::uuid""",
+            created_at,started_at,completed_at,(archive_bytes IS NOT NULL) AS has_archive 
+            FROM export_jobs WHERE id=$1::uuid""",
             job_id,
         )
     return _serialize_job(row)
@@ -120,8 +120,8 @@ async def list_jobs(limit=50):
     async with _pool.acquire() as conn:
         rows = await conn.fetch(
             """SELECT id::text,status,batch_size,total_entries,total_pdfs,processed_entries,error,warnings,
-            "created_at,started_at,completed_at,(archive_bytes IS NOT NULL) AS has_archive 
-            "FROM export_jobs ORDER BY created_at DESC LIMIT $1""",
+            created_at,started_at,completed_at,(archive_bytes IS NOT NULL) AS has_archive 
+            FROM export_jobs ORDER BY created_at DESC LIMIT $1""",
             max(1, min(int(limit), 100)),
         )
     return [_serialize_job(row) for row in rows]

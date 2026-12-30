@@ -309,7 +309,7 @@ class MainActivity : FragmentActivity() {
   val query=input("Search source-code repositories or programming languages")
   val language=input("Language filter (optional, e.g. Python)")
   root.addView(query,top(14));root.addView(language,top(8))
-  val platforms=listOf("github","gitlab","codeberg","software_heritage")
+  val platforms=listOf("github","gitlab","codeberg","software_heritage","huggingface")
   val selected=mutableSetOf<String>().apply{addAll(platforms)}
   val toggles=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
   platforms.forEach{platform->

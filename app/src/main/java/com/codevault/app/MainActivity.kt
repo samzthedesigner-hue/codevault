@@ -273,7 +273,8 @@ class MainActivity : FragmentActivity() {
       for(i in 0 until rows.length()){
        val p=rows.optJSONObject(i)?:continue
        val tags=p.opt("tags")?.toString().orEmpty()
-       if(p.optString("title").startsWith("[CodeVault Sync Probe]")||tags.contains("system-probe")||p.optString("entity_id").contains("system-probe"))continue
+       val isLegacyMetadata=tags.contains("server-mirror")&&!tags.contains("source_file")&&!tags.contains("code_snippet")
+       if(p.optString("title").startsWith("[CodeVault Sync Probe]")||tags.contains("system-probe")||tags.contains("dataset_sample")||tags.contains("\"dataset\"")||isLegacyMetadata||p.optString("entity_id").contains("system-probe"))continue
        if(kind=="source_file"&&p.optString("record_kind","file")!="file")continue
        val content=contentOf(p).trim()
        if(content.isBlank())continue

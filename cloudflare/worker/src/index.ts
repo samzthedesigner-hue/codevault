@@ -1,5 +1,6 @@
 import { neon } from "@neondatabase/serverless";
 
+// GitHub public-repository browsing uses the GH_ACCESS_TOKEN Actions secret deployed as GITHUB_TOKEN.
 export interface Env {
   DB?: D1Database;
   DATABASE_URL?: string;

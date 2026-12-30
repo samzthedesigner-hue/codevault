@@ -27,4 +27,16 @@ jobs:
           test -n "$APP_ACCESS_PASSWORD" || { echo "APP_ACCESS_PASSWORD is missing; refusing to expose the PDF processor without gateway authentication."; exit 1; }
           payload="$(jq -n --arg db "$DATABASE_URL" --arg hf "$HF_ACCESS_TOKEN" --arg gateway "$APP_ACCESS_PASSWORD" '[{key:"DATABASE_URL",value:$db},{key:"HF_ACCESS_TOKEN",value:$hf},{key:"APP_ACCESS_PASSWORD",value:$gateway},{key:"APP_ENV",value:"production"}] | map(select(.value != ""))')"
           curl --fail-with-body --silent --show-error -X PUT "https://api.render.com/v1/services/srv-dcppo18ae00c739et47g/env-vars" -H "Authorization: Bearer $RENDER_API_KEY" -H "Content-Type: application/json" --data "$payload" > "$RUNNER_TEMP/render-env-update.json"
-          echo "Render is configured only for PDF processing; app authentication and normal API traffic remain on Cloudflare."
+          for attempt in $(seq 1 36); do
+            code="$(curl --silent --show-error --output "$RUNNER_TEMP/render-health.json" --write-out "%{http_code}" https://codevault-web.onrender.com/health || true)"
+            if [ "$code" = "200" ] && jq -e '.scope == "pdf-only" and .database == "connected"' "$RUNNER_TEMP/render-health.json" >/dev/null; then
+              direct_code="$(curl --silent --output "$RUNNER_TEMP/render-direct.json" --write-out "%{http_code}" https://codevault-web.onrender.com/api/exports || true)"
+              test "$direct_code" = "401" || { echo "Render PDF endpoints are not protected from direct access."; exit 1; }
+              echo "Render health and Neon persistence: PASS; direct unauthenticated PDF access: blocked."
+              exit 0
+            fi
+            sleep 10
+          done
+          cat "$RUNNER_TEMP/render-health.json" || true
+          echo "Render did not become healthy with connected Neon storage."
+          exit 1

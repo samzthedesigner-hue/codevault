@@ -12,13 +12,13 @@ CodeVault is a native Android source-code discovery, inspection, notebook and PD
 
 ## Source discovery and inspection
 
-Search providers currently wired into the application include GitHub, GitLab, Codeberg, Hugging Face and Software Heritage. Public repository search does not require paid provider tokens. GitHub browsing can use the configured read-only repository token; Hugging Face token support is for authorized gated/private resources.
+Search providers currently wired into the application include GitHub, GitLab, Codeberg, Hugging Face Models/Spaces and Software Heritage. Hugging Face Datasets are deliberately excluded from code repository discovery and PDF source archives. Public repository search does not require paid provider tokens. GitHub browsing can use the configured read-only repository token; Hugging Face token support is for authorized gated/private resources.
 
 The in-app repository browser separates actual source files from descriptions and promotional README material. Its categories are Source, Config, Docs, Assets, Other and All. Opening a file retrieves its content for in-app reading; copying selected or all source files copies code content rather than repository descriptions. Dataset records and samples must not be mislabeled as ordinary repository source files.
 
 ## Notebook
 
-The local notebook supports creating, editing, searching, deleting, copying, importing and exporting snippets. Local notebook access remains available offline. When the Cloudflare service is available, authenticated changes synchronize through Neon and D1.
+The local notebook supports creating, editing, searching, deleting, copying, importing and exporting snippets. The local server mirror contains actual source-file contents and saved code only; repository descriptions, README/documentation, dataset rows and database metadata are not presented as source code. Mirror retrieval is paginated and stale local mirror records are pruned only after a complete successful sync. Local notebook access remains available offline. When the Cloudflare service is available, authenticated changes synchronize through Neon and D1.
 
 ## PDF archive workflow
 

@@ -7,8 +7,6 @@ class Settings(BaseSettings):
     hf_token: str = Field(default="", validation_alias=AliasChoices("HF_ACCESS_TOKEN", "HF_TOKEN"))
     app_signing_key: str = ""
     app_env: str = "development"
-    app_access_username: str = "owner"
-    app_access_password: str = ""
     d1_worker_url: str = ""
     sync_secret: str = ""
     max_repositories_per_export: int = 50

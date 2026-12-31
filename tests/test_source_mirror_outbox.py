@@ -1,5 +1,5 @@
+import asyncio
 import json
-import pytest
 from app import db as database
 
 
@@ -45,30 +45,31 @@ class FakePool:
         return FakeAcquire(self.connection)
 
 
-@pytest.mark.asyncio
-async def test_pdf_source_records_enqueue_d1_projection_events(monkeypatch, tmp_path):
+def test_pdf_source_records_enqueue_d1_projection_events(monkeypatch):
     pool = FakePool()
     monkeypatch.setattr(database, "_pool", pool)
     monkeypatch.setattr(pool.connection, "transaction", lambda: FakeTransaction(), raising=False)
 
-    await database.save_export_entries(
-        "00000000-0000-0000-0000-000000000001",
-        [{
-            "platform": "github",
-            "repository": "example/project",
-            "path": "src/main.py",
-            "language": "Python",
-            "size": 15,
-            "sha": "abc123",
-            "raw_url": "https://raw.example/main.py",
-            "source_url": "https://example/project/blob/main/src/main.py",
-            "record_kind": "file",
-            "content": "print('hello')",
-        }],
-        [],
-        50,
-    )
+    async def exercise():
+        await database.save_export_entries(
+            "00000000-0000-0000-0000-000000000001",
+            [{
+                "platform": "github",
+                "repository": "example/project",
+                "path": "src/main.py",
+                "language": "Python",
+                "size": 15,
+                "sha": "abc123",
+                "raw_url": "https://raw.example/main.py",
+                "source_url": "https://example/project/blob/main/src/main.py",
+                "record_kind": "file",
+                "content": "print('hello')",
+            }],
+            [],
+            50,
+        )
 
+    asyncio.run(exercise())
     events = [
         args for query, args in pool.connection.executed
         if "INSERT INTO sync_outbox" in query

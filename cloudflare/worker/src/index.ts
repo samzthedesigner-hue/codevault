@@ -36,7 +36,7 @@ async function catalog(env:Env,q:string,offset=0,limit=50){
   const sourceFiles=await env.DB.prepare("SELECT id,platform,repository_name,path,filename,language,extension,size_bytes,sha,source_url,raw_url,substr(content,1,8000) AS content_text,content_size,length(content)>8000 AS content_truncated,updated_at FROM source_file_projection WHERE (?='' OR repository_name LIKE '%'||?||'%' OR path LIKE '%'||?||'%' OR language LIKE '%'||?||'%') ORDER BY updated_at DESC LIMIT ? OFFSET ?").bind(query,query,query,query,limit,offset).all();
   edge={code_snippets:snippets.results,source_files:sourceFiles.results,available:true};
  }
- const arrays=[neon.source_files,neon.code_snippets,edge.code_snippets];
+ const arrays=[neon.source_files,neon.code_snippets,edge.source_files,edge.code_snippets];
  const hasMore=arrays.some(rows=>rows.length===limit);
  return json({neon,cloudflare_d1:edge,pagination:{offset,limit,has_more:hasMore},databases:{app:"local SQLite source mirror",server_primary:"Neon PostgreSQL",server_edge:"Cloudflare D1"}});
 }

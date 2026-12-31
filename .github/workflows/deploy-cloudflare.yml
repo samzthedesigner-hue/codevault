@@ -96,6 +96,14 @@ jobs:
           base=os.environ["WORKER_URL"].rstrip("/")
           health=requests.get(base+"/health",timeout=20); health.raise_for_status()
           assert health.json().get("edge")=="cloudflare"
+          public=requests.get(base+"/api/public/v1/repositories",params={"limit":5},timeout=30)
+          public.raise_for_status(); assert "data" in public.json() and "pagination" in public.json()
+          assert public.headers.get("Access-Control-Allow-Origin")=="*"
+          spec=requests.get(base+"/api/public/v1/openapi.json",timeout=20); spec.raise_for_status()
+          assert spec.json().get("openapi")=="3.1.0"
+          private_probe=requests.get(base+"/api/public/v1/snippets",timeout=20)
+          assert private_probe.status_code==404, "Public API must not expose private snippets"
+          print("Unauthenticated public API, CORS, OpenAPI and private-data isolation: PASS")
           token="ci-"+uuid.uuid4().hex+uuid.uuid4().hex
           enrolled=requests.post(base+"/api/device/enroll",json={"token":token},timeout=20); enrolled.raise_for_status()
           headers={"Authorization":"Bearer "+token}

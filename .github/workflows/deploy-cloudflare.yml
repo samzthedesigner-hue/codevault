@@ -85,6 +85,8 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx wrangler deploy
+      - name: Allow Worker deployment propagation
+        run: sleep 15
       - name: Smoke-test Cloudflare app and PDF gateway
         env:
           WORKER_URL: https://codevault-edge.samzthedesigner.workers.dev
@@ -96,8 +98,11 @@ jobs:
           base=os.environ["WORKER_URL"].rstrip("/")
           health=requests.get(base+"/health",timeout=20); health.raise_for_status()
           assert health.json().get("edge")=="cloudflare"
+          public_health=requests.get(base+"/api/public/v1/health",timeout=20)
+          assert public_health.status_code==200, "Public API health failed: "+str(public_health.status_code)+" "+public_health.text[:500]
           public=requests.get(base+"/api/public/v1/repositories",params={"limit":5},timeout=30)
-          public.raise_for_status(); assert "data" in public.json() and "pagination" in public.json()
+          assert public.status_code==200, "Public repository API failed: "+str(public.status_code)+" "+public.text[:500]
+          assert "data" in public.json() and "pagination" in public.json()
           assert public.headers.get("Access-Control-Allow-Origin")=="*"
           spec=requests.get(base+"/api/public/v1/openapi.json",timeout=20); spec.raise_for_status()
           assert spec.json().get("openapi")=="3.1.0"

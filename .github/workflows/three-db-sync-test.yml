@@ -54,6 +54,11 @@ jobs:
           python - <<'PY'
           import os, time, requests
           base=os.environ["WORKER_URL"].rstrip("/")
+          for _ in range(30):
+              probe_health=requests.get(base+"/api/public/v1/health",timeout=15)
+              if probe_health.status_code==200: break
+              time.sleep(3)
+          assert probe_health.status_code==200, "Latest CodeVault Edge deployment is not ready: "+str(probe_health.status_code)+" "+probe_health.text[:300]
           token="ci-"+__import__("uuid").uuid4().hex+__import__("uuid").uuid4().hex
           enrolled=requests.post(base+"/api/device/enroll",json={"token":token},timeout=20)
           enrolled.raise_for_status()

@@ -156,7 +156,7 @@ async function publicReadApi(url:URL,env:Env):Promise<Response>{
  const offset=Math.max(0,Math.min(1000000,Number(url.searchParams.get("offset"))||0));
  if(path==="/api/public/v1/repositories"){
   const result=await db(env,async c=>{
-   const rows=await c.query("SELECT id::text,platform,full_name,name,description,html_url,primary_language,stars,updated_at FROM repositories WHERE ($1='' OR full_name ILIKE '%'||$1||'%' OR name ILIKE '%'||$1||'%' OR description ILIKE '%'||$1||'%') AND ($2='' OR platform=$2) AND ($3='' OR primary_language ILIKE $3) ORDER BY stars DESC,updated_at DESC LIMIT $4 OFFSET $5",[q,platform,language,limit+1,offset]);
+   const rows=await c.query("SELECT id::text,platform,full_name,name,description,html_url,primary_language,stars,updated_at FROM repositories WHERE platform IN ('github','gitlab','codeberg','software_heritage') AND ($1='' OR full_name ILIKE '%'||$1||'%' OR name ILIKE '%'||$1||'%' OR description ILIKE '%'||$1||'%') AND ($2='' OR platform=$2) AND ($3='' OR primary_language ILIKE $3) ORDER BY stars DESC,updated_at DESC LIMIT $4 OFFSET $5",[q,platform,language,limit+1,offset]);
    return rows.rows;
   });
   const hasMore=result.length>limit;
@@ -174,7 +174,7 @@ async function publicReadApi(url:URL,env:Env):Promise<Response>{
  }
  if(path==="/api/public/v1/source-files"){
   const result=await db(env,async c=>{
-   const rows=await c.query("SELECT id::text,platform,repository_name,path,filename,language,extension,size_bytes,sha,source_url,raw_url,record_kind,discovered_at FROM source_files WHERE record_kind='file' AND ($1='' OR repository_name ILIKE '%'||$1||'%' OR path ILIKE '%'||$1||'%' OR filename ILIKE '%'||$1||'%') AND ($2='' OR platform=$2) AND ($3='' OR language ILIKE $3) ORDER BY discovered_at DESC LIMIT $4 OFFSET $5",[q,platform,language,limit+1,offset]);
+   const rows=await c.query("SELECT id::text,platform,repository_name,path,filename,language,extension,size_bytes,sha,source_url,raw_url,record_kind,discovered_at FROM source_files WHERE platform IN ('github','gitlab','codeberg','software_heritage') AND record_kind='file' AND ($1='' OR repository_name ILIKE '%'||$1||'%' OR path ILIKE '%'||$1||'%' OR filename ILIKE '%'||$1||'%') AND ($2='' OR platform=$2) AND ($3='' OR language ILIKE $3) ORDER BY discovered_at DESC LIMIT $4 OFFSET $5",[q,platform,language,limit+1,offset]);
    return rows.rows;
   });
   const hasMore=result.length>limit;

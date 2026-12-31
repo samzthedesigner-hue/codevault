@@ -48,7 +48,6 @@ jobs:
           WORKER_URL: ${{ vars.CLOUDFLARE_WORKER_URL || 'https://codevault-edge.samzthedesigner.workers.dev' }}
           PROBE_ID: ${{ steps.neon.outputs.probe_id }}
           ROW_ID: ${{ steps.neon.outputs.row_id }}
-          PROBE_ID: ${{ steps.neon.outputs.probe_id }}
         run: |
           set -euo pipefail
           python -m pip install --quiet requests
@@ -85,6 +84,7 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL || secrets.NEON_DATABASE_URL }}
           WORKER_URL: ${{ vars.CLOUDFLARE_WORKER_URL || 'https://codevault-edge.samzthedesigner.workers.dev' }}
           ROW_ID: ${{ steps.neon.outputs.row_id }}
+          PROBE_ID: ${{ steps.neon.outputs.probe_id }}
         run: |
           python - <<'PY'
           import os, requests

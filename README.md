@@ -16,6 +16,26 @@ Search providers currently wired into the application include GitHub, GitLab, Co
 
 The in-app repository browser separates actual source files from descriptions and promotional README material. Its categories are Source, Config, Docs, Assets, Other and All. Opening a file retrieves its content for in-app reading; copying selected or all source files copies code content rather than repository descriptions. Dataset records and samples must not be mislabeled as ordinary repository source files.
 
+
+## Public database read API (no API key)
+
+The Cloudflare Worker exposes an unauthenticated, read-only API for external applications. It is designed for public repository data only; it does not expose private notebook snippets, device credentials, authentication records, synchronization internals, or PDF archive downloads.
+
+Base URL: `https://codevault-edge.samzthedesigner.workers.dev/api/public/v1`
+
+- `GET /health` — API status.
+- `GET /repositories?q=term&platform=github&language=Python&limit=25&offset=0` — public repository metadata.
+- `GET /source-files?q=term&platform=github&language=Python&limit=25&offset=0` — indexed source-file metadata and source links (not file contents).
+- `GET /openapi.json` — OpenAPI 3.1 specification.
+
+No API key or bearer token is required. CORS permits browser applications from any origin. Results are paginated; `limit` is capped at 100. The API reads from Neon PostgreSQL, the primary database. Use HTTPS and cache responses appropriately.
+
+Example:
+
+    curl 'https://codevault-edge.samzthedesigner.workers.dev/api/public/v1/repositories?q=android&limit=10'
+
+**Privacy boundary:** this public API is intentionally limited to public repository and source-file metadata. It is not a public SQL endpoint and cannot read arbitrary tables or private CodeVault user data. Private notebook data continues to require authenticated CodeVault access.
+
 ## Notebook
 
 The local notebook supports creating, editing, searching, deleting, copying, importing and exporting snippets. The local server mirror contains actual source-file contents and saved code only; repository descriptions, README/documentation, dataset rows and database metadata are not presented as source code. Mirror retrieval is paginated and stale local mirror records are pruned only after a complete successful sync. Local notebook access remains available offline. When the Cloudflare service is available, authenticated changes synchronize through Neon and D1.

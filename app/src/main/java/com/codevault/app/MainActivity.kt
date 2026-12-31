@@ -278,10 +278,10 @@ class MainActivity : FragmentActivity() {
   for(item in snippets)list.addView(snippetCard(item),top(10))
   status.text="${snippets.size} local snippets · ${vault.mirrorCount()} mirrored records"
  }
- private fun syncServerDatabases(offset:Int=0,totalSaved:Int=0,syncStartedAt:Long=System.currentTimeMillis()){
+ private fun syncServerDatabases(offset:Int=0,totalSaved:Int=0,syncStartedAt:Long=System.currentTimeMillis(),onComplete:(()->Unit)?=null){
   status.text="Syncing actual source files and saved code · page "+(offset/50+1)+"…"
   request("GET","/api/catalog?offset="+offset+"&limit=50"){data,err->
-   if(err!=null){status.text="Sync failed";toast("Source mirror sync failed: $err");return@request}
+   if(err!=null){status.text="Sync failed";toast("Source mirror sync failed: $err");onComplete?.invoke();return@request}
    Thread {
     try{
      vault.purgeDiagnosticMirrorItems()
@@ -320,11 +320,12 @@ class MainActivity : FragmentActivity() {
       val more=pageInfo?.optBoolean("has_more",false)?:false
       if(more){
        status.text="$cumulative source records mirrored · Loading next page…"
-       syncServerDatabases(offset+50,cumulative,syncStartedAt)
+       syncServerDatabases(offset+50,cumulative,syncStartedAt,onComplete)
       }else if(pageInfo!=null){
        vault.pruneMirrorItemsBefore(syncStartedAt)
        status.text="$cumulative source records mirrored · Neon connected · Cloudflare D1 "+if(edgeReady)"connected" else "not connected"
        toast(if(edgeReady)"Actual source files and saved code mirrored from Neon and D1" else "Neon source mirror updated; Cloudflare D1 is not connected yet")
+       onComplete?.invoke()
       }else{
        status.text="$cumulative source records mirrored · Server pagination update required"
        toast("Only the first server page was returned; existing local source records were preserved.")
@@ -625,8 +626,10 @@ class MainActivity : FragmentActivity() {
   }
  }
  private fun showMirror(){
+  screenState="mirror";refreshAction=null
   layout()
   root.addView(label("SERVER DATABASE MIRROR",22f,white,true),match())
+  status=label("Local database mirror ready",11f,muted);root.addView(status,top(5))
   root.addView(label("Local SQL mirror of actual source-file contents and saved code from Neon and Cloudflare D1. Repository descriptions, datasets, README/documentation and database metadata are kept out of the source mirror. Inspect, copy or save code to your notebook.",12f,muted),top(6))
   val q=input("Search mirrored records");root.addView(q,top(14))
   val mirrorList=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL};root.addView(mirrorList,top(12))
@@ -674,7 +677,8 @@ class MainActivity : FragmentActivity() {
    override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){render(q.text.toString())}
    override fun afterTextChanged(s:android.text.Editable?){}
   })
-  root.addView(button("Sync server databases"){syncServerDatabases();toast("Return here after sync completes")},top(14))
+  refreshAction={syncServerDatabases(onComplete={render(q.text.toString())})}
+  root.addView(button("Sync server databases"){syncServerDatabases(onComplete={render(q.text.toString())})},top(14))
   root.addView(button("Back to notebook"){showNotebook()},top(8))
   render("")
  }
@@ -747,6 +751,7 @@ class MainActivity : FragmentActivity() {
   when(screenState){
    "search"->showNotebook()
    "repository_files"->showSearch()
+   "mirror","exports"->showNotebook()
    "notebook"->toast("You're already at the CodeVault home screen")
    else->showNotebook()
   }

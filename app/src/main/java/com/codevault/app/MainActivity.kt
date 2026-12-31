@@ -398,6 +398,7 @@ class MainActivity : FragmentActivity() {
    }
   }
   refreshAction={loadPage(true)}
+  refreshAction={loadPage(true)}
   root.addView(button("Search all selected sources"){
    val q=query.text.toString().trim()
    if(q.length<2 && language.text.toString().trim().length<2){toast("Enter a project name or a programming language");return@button}

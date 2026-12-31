@@ -1,7 +1,6 @@
 import asyncio
 import httpx
 from app.main import app
-from app.config import settings
 
 def test_render_exposes_only_pdf_routes_and_health():
     paths = {route.path for route in app.routes}
@@ -9,20 +8,16 @@ def test_render_exposes_only_pdf_routes_and_health():
     assert "/api/exports" in paths
     assert all(path.startswith("/api/exports") or path == "/health" for path in paths)
 
-def test_render_requires_cloudflare_gateway_for_pdf_requests(monkeypatch):
-    monkeypatch.setattr(settings, "app_access_password", "test-gateway-secret")
-
+def test_render_delegates_application_authentication_to_cloudflare():
     async def exercise():
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-            blocked = await client.post("/api/exports", json={"repositories": [{"full_name": "demo/repo"}]})
-            assert blocked.status_code == 401
+            # Render is a PDF-only processor; Cloudflare authenticates the app before proxying.
             forwarded = await client.post(
                 "/api/exports",
-                headers={"X-CodeVault-PDF-Gateway": "test-gateway-secret"},
                 json={"repositories": [{"full_name": "demo/repo"}]},
             )
-            # Authentication passed; the endpoint then reports unavailable DB in this isolated test.
+            # The request reaches the PDF route; isolated tests have no connected Neon pool.
             assert forwarded.status_code == 503
             non_pdf = await client.get("/api/search")
             assert non_pdf.status_code == 404

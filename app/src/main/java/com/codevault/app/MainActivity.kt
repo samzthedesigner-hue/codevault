@@ -333,9 +333,10 @@ class MainActivity : FragmentActivity() {
       }else{
        status.text="$cumulative source records mirrored · Server pagination update required"
        toast("Only the first server page was returned; existing local source records were preserved.")
+       onComplete?.invoke()
       }
      }
-    }catch(e:Exception){runOnUiThread{status.text="Mirror sync failed";toast("Source mirror error: ${e.message}")}}
+    }catch(e:Exception){runOnUiThread{status.text="Mirror sync failed";toast("Source mirror error: ${e.message}");onComplete?.invoke()}}
    }.start()
   }
  }
@@ -401,7 +402,6 @@ class MainActivity : FragmentActivity() {
     }
    }
   }
-  refreshAction={loadPage(true)}
   refreshAction={loadPage(true)}
   root.addView(button("Search all selected sources"){
    val q=query.text.toString().trim()

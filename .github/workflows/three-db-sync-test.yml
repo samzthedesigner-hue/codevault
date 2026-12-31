@@ -48,6 +48,7 @@ jobs:
           WORKER_URL: ${{ vars.CLOUDFLARE_WORKER_URL || 'https://codevault-edge.samzthedesigner.workers.dev' }}
           PROBE_ID: ${{ steps.neon.outputs.probe_id }}
           ROW_ID: ${{ steps.neon.outputs.row_id }}
+          PROBE_ID: ${{ steps.neon.outputs.probe_id }}
         run: |
           set -euo pipefail
           python -m pip install --quiet requests
@@ -62,18 +63,21 @@ jobs:
           probe=os.environ["PROBE_ID"]
           row_id=os.environ["ROW_ID"]
           event_id=int(time.time()*1000)
-          payload={"id":event_id,"entity_type":"code_snippet","entity_id":row_id,"operation":"upsert","payload":{"id":row_id,"title":"[CodeVault Sync Probe] "+probe,"language":"Text","tags":["system-probe"],"code":"Three-database read/write probe: "+probe}}
+          payloads=[
+            {"id":event_id,"entity_type":"code_snippet","entity_id":row_id,"operation":"upsert","payload":{"id":row_id,"title":"[CodeVault Sync Probe] "+probe,"language":"Text","tags":["system-probe"],"code":"Three-database read/write probe: "+probe}},
+            {"id":event_id+1,"entity_type":"source_file","entity_id":"sync-"+probe,"operation":"upsert","payload":{"id":"sync-"+probe,"platform":"github","repository_name":"codevault-sync-probe","path":"tests/probe.py","filename":"probe.py","language":"Python","extension":".py","size_bytes":19,"content_size":19,"content":"print('sync probe')","source_url":"https://example.invalid/probe.py","raw_url":"https://example.invalid/probe.py"}}
+          ]
           verified=False
           for attempt in range(30):
-              response=requests.post(base+"/internal/sync",json={"events":[payload]},headers=headers,timeout=25)
+              response=requests.post(base+"/internal/sync",json={"events":payloads},headers=headers,timeout=25)
               response.raise_for_status()
               result=response.json()
-              if result.get("accepted")==1 and result.get("verified")==1:
+              if result.get("accepted")==2 and result.get("verified")==2:
                   verified=True
                   break
               time.sleep(3)
-          assert verified, "Cloudflare D1 write/read verification failed after waiting for the latest Worker deployment"
-          print("Cloudflare D1 write/read: PASS (probe verified internally and not exposed in user mirror)")
+          assert verified, "Cloudflare D1 snippet/source-file write/read verification failed after waiting for the latest Worker deployment"
+          print("Cloudflare D1 code-snippet and source-file projection write/read: PASS")
           PY
       - name: Remove temporary synchronization probes
         if: always() && steps.neon.outputs.row_id != ''
@@ -89,8 +93,13 @@ jobs:
           base=os.environ["WORKER_URL"].rstrip("/")
           token=os.environ.get("DEVICE_TOKEN","")
           if token:
-              response=requests.delete(base+"/api/snippets/"+row_id,headers={"Authorization":"Bearer "+token},timeout=25)
+              headers={"Authorization":"Bearer "+token}
+              response=requests.delete(base+"/api/snippets/"+row_id,headers=headers,timeout=25)
               response.raise_for_status()
+              source_id="sync-"+os.environ.get("PROBE_ID","")
+              cleanup_event={"id":int(__import__("time").time()*1000)+2,"entity_type":"source_file","entity_id":source_id,"operation":"delete","payload":{}}
+              cleaned=requests.post(base+"/internal/sync",json={"events":[cleanup_event]},headers=headers,timeout=25)
+              cleaned.raise_for_status()
           elif os.environ.get("DATABASE_URL"):
               import psycopg
               with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
@@ -109,7 +118,9 @@ jobs:
           grep -q 'SQLite' app/src/main/java/com/codevault/app/MainActivity.kt
           grep -q 'runLoginSyncProbe' app/src/main/java/com/codevault/app/MainActivity.kt
           grep -q 'upsertMirror' app/src/main/java/com/codevault/app/MainActivity.kt
-          echo "Android SQLite login probe and mirror hooks: PRESENT"
+          grep -q 'source_file_projection' cloudflare/worker/schema.sql
+          grep -q 'source_file' app/src/main/java/com/codevault/app/MainActivity.kt
+          echo "Android SQLite login probe and Neon/D1 source-file mirror hooks: PRESENT"
       - name: Report
         if: always()
         run: |

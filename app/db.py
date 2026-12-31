@@ -63,18 +63,35 @@ async def save_export_entries(job_id, entries, pdfs, batch_size=50):
                     "SELECT id FROM repositories WHERE platform=$1 AND full_name=$2",
                     item["platform"], item["repository"],
                 )
-                await conn.execute(
+                source_row = await conn.fetchrow(
                     """INSERT INTO source_files(
                         repository_id,platform,repository_name,path,filename,language,extension,size_bytes,sha,raw_url,source_url,record_kind,content_preview,content_text)
                     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
-                    ON CONFLICT(platform,repository_name,path,record_kind) DO UPDATE SET 
+                    ON CONFLICT(platform,repository_name,path,record_kind) DO UPDATE SET
                     size_bytes=EXCLUDED.size_bytes,sha=EXCLUDED.sha,source_url=EXCLUDED.source_url,
-                    content_preview=EXCLUDED.content_preview,content_text=EXCLUDED.content_text""",
+                    content_preview=EXCLUDED.content_preview,content_text=EXCLUDED.content_text
+                    RETURNING id::text""",
                     repository_id, item["platform"], item["repository"], item["path"],
                     item["path"].split("/")[-1], item["language"], PurePosixPath(item["path"]).suffix,
                     item.get("size", 0), item.get("sha"), item.get("raw_url"), item.get("source_url"),
                     item.get("record_kind", "file"), item.get("content", "")[:1000], item.get("content", ""),
                 )
+                if source_row:
+                    source_content = item.get("content", "") or ""
+                    projection = {
+                        "id": source_row["id"], "platform": item["platform"],
+                        "repository_name": item["repository"], "path": item["path"],
+                        "filename": item["path"].split("/")[-1], "language": item["language"],
+                        "extension": PurePosixPath(item["path"]).suffix,
+                        "size_bytes": int(item.get("size", 0)), "sha": item.get("sha"),
+                        "raw_url": item.get("raw_url"), "source_url": item.get("source_url"),
+                        "content": source_content[:8000],
+                        "content_size": len(source_content.encode("utf-8", errors="replace")),
+                    }
+                    await conn.execute(
+                        "INSERT INTO sync_outbox(entity_type,entity_id,operation,payload) VALUES('source_file',$1,'upsert',$2::jsonb)",
+                        source_row["id"], json.dumps(projection),
+                    )
             for index, path in enumerate(pdfs, 1):
                 await conn.execute(
                     "INSERT INTO export_files(job_id,batch_number,entry_start,entry_end,file_name,file_size) VALUES($1::uuid,$2,$3,$4,$5,$6)",

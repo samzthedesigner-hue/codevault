@@ -313,6 +313,10 @@ class MainActivity : FragmentActivity() {
      val edge=data?.optJSONObject("cloudflare_d1")?:JSONObject()
      mirrorCodeRows(edge.optJSONArray("code_snippets"),"Cloudflare D1","code_snippet",
       {it.optString("title")},{it.optString("language")},{it.optString("code")})
+     mirrorCodeRows(edge.optJSONArray("source_files"),"Cloudflare D1","source_file",
+      {it.optString("repository_name")+"/"+it.optString("path")},
+      {it.optString("platform")+" · "+it.optString("language")},
+      {it.optString("content_text")})
      runOnUiThread{
       val edgeReady=edge.optBoolean("available",false)
       val cumulative=totalSaved+saved

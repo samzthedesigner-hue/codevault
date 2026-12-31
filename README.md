@@ -25,7 +25,8 @@ Base URL: `https://codevault-edge.samzthedesigner.workers.dev/api/public/v1`
 
 - `GET /health` — API status.
 - `GET /repositories?q=term&platform=github&language=Python&limit=25&offset=0` — public repository metadata.
-- `GET /source-files?q=term&platform=github&language=Python&limit=25&offset=0` — indexed source-file metadata and source links (not file contents).
+- `GET /source-files?q=term&platform=github&language=Python&limit=25&offset=0` — indexed source-file metadata and source links.
+- `GET /source-files/{id}` — read stored source content (up to 300 KB) for public GitHub, GitLab, Codeberg and Software Heritage records.
 - `GET /openapi.json` — OpenAPI 3.1 specification.
 
 No API key or bearer token is required. CORS permits browser applications from any origin. Results are paginated; `limit` is capped at 100. The API reads from Neon PostgreSQL, the primary database. Use HTTPS and cache responses appropriately.
@@ -34,7 +35,7 @@ Example:
 
     curl 'https://codevault-edge.samzthedesigner.workers.dev/api/public/v1/repositories?q=android&limit=10'
 
-**Privacy boundary:** this public API is intentionally limited to public repository and source-file metadata. It is not a public SQL endpoint and cannot read arbitrary tables or private CodeVault user data. Private notebook data continues to require authenticated CodeVault access.
+**Privacy boundary:** this public API is intentionally limited to public repository and source-file metadata. It is not a public SQL endpoint and cannot read arbitrary tables or private CodeVault user data. Private notebook data continues to require authenticated CodeVault access. The source-content endpoint deliberately excludes Hugging Face records because some may be gated or private.
 
 ## Notebook
 

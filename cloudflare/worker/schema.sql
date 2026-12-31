@@ -36,3 +36,22 @@ CREATE TABLE IF NOT EXISTS device_tokens (
   created_at TEXT NOT NULL,
   revoked INTEGER NOT NULL DEFAULT 0
 );
+
+CREATE TABLE IF NOT EXISTS source_file_projection (
+  id TEXT PRIMARY KEY,
+  platform TEXT NOT NULL,
+  repository_name TEXT NOT NULL,
+  path TEXT NOT NULL,
+  filename TEXT NOT NULL,
+  language TEXT NOT NULL DEFAULT 'Unknown',
+  extension TEXT NOT NULL DEFAULT '',
+  size_bytes INTEGER NOT NULL DEFAULT 0,
+  sha TEXT,
+  source_url TEXT,
+  raw_url TEXT,
+  content TEXT NOT NULL DEFAULT '',
+  content_size INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_source_file_projection_repo ON source_file_projection(platform, repository_name);
+CREATE INDEX IF NOT EXISTS idx_source_file_projection_language ON source_file_projection(language, updated_at);

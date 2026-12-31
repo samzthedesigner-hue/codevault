@@ -30,10 +30,11 @@ async function catalog(env:Env,q:string,offset=0,limit=50){
   };
  });
  await flush(env);
- let edge:any={code_snippets:[],available:false};
+ let edge:any={code_snippets:[],source_files:[],available:false};
  if(env.DB){
   const snippets=await env.DB.prepare("SELECT id,title,language,tags,substr(code,1,8000) AS code,length(code) AS code_size,length(code)>8000 AS code_truncated,updated_at FROM code_snippet_projection WHERE NOT (tags LIKE '%system-probe%' OR title LIKE '[CodeVault Sync Probe]%') AND tags NOT LIKE '%dataset_sample%' AND tags NOT LIKE '%dataset%' AND NOT (tags LIKE '%server-mirror%' AND tags NOT LIKE '%source_file%' AND tags NOT LIKE '%code_snippet%') AND (?='' OR title LIKE '%'||?||'%' OR code LIKE '%'||?||'%') ORDER BY updated_at DESC LIMIT ? OFFSET ?").bind(query,query,query,limit,offset).all();
-  edge={code_snippets:snippets.results,available:true};
+  const sourceFiles=await env.DB.prepare("SELECT id,platform,repository_name,path,filename,language,extension,size_bytes,sha,source_url,raw_url,substr(content,1,8000) AS content_text,content_size,length(content)>8000 AS content_truncated,updated_at FROM source_file_projection WHERE (?='' OR repository_name LIKE '%'||?||'%' OR path LIKE '%'||?||'%' OR language LIKE '%'||?||'%') ORDER BY updated_at DESC LIMIT ? OFFSET ?").bind(query,query,query,query,limit,offset).all();
+  edge={code_snippets:snippets.results,source_files:sourceFiles.results,available:true};
  }
  const arrays=[neon.source_files,neon.code_snippets,edge.code_snippets];
  const hasMore=arrays.some(rows=>rows.length===limit);

@@ -1,4 +1,4 @@
-import os, tempfile, zipfile, shutil, uuid, hashlib, hmac
+import os, tempfile, zipfile, shutil, uuid, hashlib
 from fastapi import FastAPI, HTTPException, BackgroundTasks
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
@@ -25,10 +25,8 @@ async def pdf_service_only(request, call_next):
     if path == "/health":
         return await call_next(request)
     if path.startswith("/api/exports"):
-        supplied = request.headers.get("x-codevault-pdf-gateway", "")
-        expected = settings.app_access_password
-        if not expected or not hmac.compare_digest(supplied, expected):
-            return JSONResponse({"detail": "Requests must pass through the authenticated Cloudflare gateway."}, status_code=401)
+        # Cloudflare is the sole application authentication gateway.
+        # Render is a PDF-only processor; normal app requests never reach this service.
         return await call_next(request)
     return JSONResponse(
         {"detail": "PDF processing only. Use the Cloudflare CodeVault gateway for application features."},

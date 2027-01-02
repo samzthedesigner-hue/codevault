@@ -90,7 +90,10 @@ class ExportStatusWorker(context: Context, params: WorkerParameters) : Worker(co
             .setStyle(Notification.BigTextStyle().bigText(message))
             .setAutoCancel(true)
             .build()
-        manager.notify(jobIdNotificationId(title, message), notification)
+        try:
+            manager.notify(jobIdNotificationId(title, message), notification)
+        except SecurityException:
+            pass
     }
 
     private fun jobIdNotificationId(title: String, message: String): Int = (title + message).hashCode()

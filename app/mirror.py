@@ -75,7 +75,10 @@ async def download_hf_dataset_samples(repo):
 
 async def list_repository_files(repo):
     platform=repo["platform"]; full=repo["full_name"]; branch=repo.get("default_branch") or "main"
-    async with httpx.AsyncClient(timeout=25,follow_redirects=True) as c:
+    headers = {}
+    if platform == "github" and settings.github_token:
+        headers = {"Authorization": f"Bearer {settings.github_token}", "Accept": "application/vnd.github+json"}
+    async with httpx.AsyncClient(timeout=25,follow_redirects=True,headers=headers) as c:
         if platform=="github":
             owner,name=full.split("/",1)
             r=await c.get(f"https://api.github.com/repos/{owner}/{name}/git/trees/{quote(branch,safe='')}",params={"recursive":"1"})

@@ -274,6 +274,7 @@ class MainActivity : FragmentActivity() {
    override fun afterTextChanged(s:android.text.Editable?){}
   })
   root.addView(button("Refresh cloud data"){syncServerDatabases()},top(22));loadSnippets()
+  if(intent.getBooleanExtra("open_export_history",false)){intent.removeExtra("open_export_history");showExportHistory()}
  }
  private fun saveSnippet(){
   val title=titleInput.text.toString().trim();val code=codeInput.text.toString()

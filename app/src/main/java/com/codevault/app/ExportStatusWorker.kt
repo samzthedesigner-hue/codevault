@@ -4,6 +4,8 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
+import android.app.PendingIntent
 import android.os.Build
 import android.util.Base64
 import androidx.work.Worker
@@ -105,10 +107,19 @@ class ExportStatusWorker(context: Context, params: WorkerParameters) : Worker(co
         } else {
             Notification.Builder(applicationContext)
         }
+        val openApp = Intent(applicationContext, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra("open_export_history", true)
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            applicationContext, 7301, openApp,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         val notification = builder.setSmallIcon(android.R.drawable.stat_sys_download_done)
             .setContentTitle(title)
             .setContentText(message)
             .setStyle(Notification.BigTextStyle().bigText(message))
+            .setContentIntent(pendingIntent)
             .setAutoCancel(true)
             .build()
         try {

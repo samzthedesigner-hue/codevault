@@ -23,6 +23,16 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import java.security.KeyStore
+import android.os.Build
+import android.content.pm.PackageManager
+import androidx.work.WorkManager
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.ExistingWorkPolicy
+import androidx.work.Constraints
+import androidx.work.NetworkType
+import androidx.work.BackoffPolicy
+import androidx.work.workDataOf
+import java.util.concurrent.TimeUnit
 
 class MainActivity : FragmentActivity() {
  private val navy=Color.rgb(7,21,47)
@@ -53,7 +63,22 @@ class MainActivity : FragmentActivity() {
  private var gestureStartX=0f
  private var gestureStartY=0f
 
- override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);vault=VaultDatabase(this);window.statusBarColor=navy;window.navigationBarColor=navy;showLogin()}
+ override fun onCreate(savedInstanceState:Bundle?){
+  super.onCreate(savedInstanceState);vault=VaultDatabase(this);window.statusBarColor=navy;window.navigationBarColor=navy
+  if(Build.VERSION.SDK_INT>=33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=PackageManager.PERMISSION_GRANTED){
+   requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"),9001)
+  }
+  showLogin()
+ }
+ private fun scheduleExportStatus(jobId:String){
+  val constraints=Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+  val work=OneTimeWorkRequestBuilder<ExportStatusWorker>()
+   .setInputData(workDataOf(ExportStatusWorker.KEY_JOB_ID to jobId))
+   .setConstraints(constraints)
+   .setBackoffCriteria(BackoffPolicy.EXPONENTIAL,30,TimeUnit.SECONDS)
+   .build()
+  WorkManager.getInstance(applicationContext).enqueueUniqueWork("codevault-export-"+jobId,ExistingWorkPolicy.KEEP,work)
+ }
  private fun warmRenderInBackground(){
   // Wake the PDF/export service through Cloudflare without delaying the UI.
   executor.execute{
@@ -415,6 +440,7 @@ class MainActivity : FragmentActivity() {
    val id=data?.optString("id").orEmpty()
    if(id.isBlank()){toast("Export service returned no job ID");return@request}
    selectedRepositories.clear()
+   scheduleExportStatus(id)
    pollExportJob(id,0)
   }
  }
@@ -449,6 +475,8 @@ class MainActivity : FragmentActivity() {
     val card=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(12),dp(12),dp(12));setBackgroundColor(panel)}
     card.addView(label("Export "+id.take(8),15f,blue,true),match())
     card.addView(label(job.optString("status")+" · "+job.optInt("total_entries")+" source files · "+job.optInt("total_pdfs")+" PDFs",12f,muted),top(4))
+    val progress=job.optString("progress_message")
+    if(progress.isNotBlank())card.addView(label(progress+" · "+job.optInt("processed_repositories")+"/"+job.optInt("total_repositories")+" repositories",12f,muted),top(4))
     if(job.optString("status")=="completed")card.addView(button("Download ZIP"){saveExportArchiveAs(id)},top(8))
     if(job.optString("status")=="failed")card.addView(label(job.optString("error","Export failed"),12f,muted),top(5))
     history.addView(card,top(8))

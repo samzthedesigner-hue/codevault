@@ -33,20 +33,42 @@ async def close():
 def pool():
     return _pool
 
-async def recover_interrupted_jobs():
+async def get_resumable_jobs():
+    """Return jobs interrupted by a restart so the PDF worker can resume them."""
     if not _pool:
-        return 0
+        return []
     async with _pool.acquire() as conn:
-        result = await conn.execute(
-            """UPDATE export_jobs SET status='failed',
-               error='Processing was interrupted by a Render instance restart or an extended loss of progress. Start a new archive.',
-               progress_message='Interrupted before completion', completed_at=NOW(), last_progress_at=NOW()
-               WHERE status IN ('queued','mirroring','compiling')"""
+        rows = await conn.fetch(
+            """SELECT id::text,batch_size,options,status
+               FROM export_jobs
+               WHERE status IN ('queued','mirroring','compiling')
+                  OR (status='failed' AND error LIKE 'Processing was interrupted%')
+               ORDER BY created_at ASC"""
         )
-    try:
-        return int(result.rsplit(' ', 1)[-1])
-    except (ValueError, AttributeError):
-        return 0
+    jobs = []
+    for row in rows:
+        item = dict(row)
+        options = item.get("options") or {}
+        if isinstance(options, str):
+            try:
+                options = json.loads(options)
+            except (TypeError, ValueError):
+                options = {}
+        item["options"] = options
+        jobs.append(item)
+    return jobs
+
+async def mark_job_resumed(job_id):
+    if not _pool:
+        return
+    async with _pool.acquire() as conn:
+        await conn.execute(
+            """UPDATE export_jobs SET status='queued', error=NULL, started_at=NULL,
+               completed_at=NULL, processed_repositories=0, processed_entries=0,
+               total_entries=0, total_pdfs=0, progress_message='Resuming after Render restart',
+               last_progress_at=NOW() WHERE id=$1::uuid""",
+            job_id,
+        )
 
 async def create_job(job_id, batch_size, options):
     if not _pool:

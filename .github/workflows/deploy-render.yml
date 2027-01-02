@@ -19,11 +19,12 @@ jobs:
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
           DATABASE_URL: ${{ secrets.DATABASE_URL || secrets.NEON_DATABASE_URL }}
           HF_ACCESS_TOKEN: ${{ secrets.HF_ACCESS_TOKEN }}
+          GH_ACCESS_TOKEN: ${{ secrets.GH_ACCESS_TOKEN }}
         run: |
           set -euo pipefail
           test -n "$RENDER_API_KEY" || { echo "RENDER_API_KEY is missing"; exit 1; }
           test -n "$DATABASE_URL" || { echo "DATABASE_URL/NEON_DATABASE_URL is missing; PDF archives require persistent Neon storage."; exit 1; }
-          payload="$(jq -n --arg db "$DATABASE_URL" --arg hf "$HF_ACCESS_TOKEN" '[{key:"DATABASE_URL",value:$db},{key:"HF_ACCESS_TOKEN",value:$hf},{key:"APP_ENV",value:"production"}] | map(select(.value != ""))')"
+          payload="$(jq -n --arg db "$DATABASE_URL" --arg hf "$HF_ACCESS_TOKEN" --arg gh "$GH_ACCESS_TOKEN" '[{key:"DATABASE_URL",value:$db},{key:"HF_ACCESS_TOKEN",value:$hf},{key:"GH_ACCESS_TOKEN",value:$gh},{key:"APP_ENV",value:"production"}] | map(select(.value != ""))')"
           curl --fail-with-body --silent --show-error -X PUT "https://api.render.com/v1/services/srv-dcppo18ae00c739et47g/env-vars" -H "Authorization: Bearer $RENDER_API_KEY" -H "Content-Type: application/json" --data "$payload" > "$RUNNER_TEMP/render-env-update.json"
           for attempt in $(seq 1 36); do
             code="$(curl --silent --show-error --output "$RUNNER_TEMP/render-health.json" --write-out "%{http_code}" https://codevault-web.onrender.com/health || true)"

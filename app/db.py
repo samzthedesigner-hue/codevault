@@ -41,8 +41,7 @@ async def recover_interrupted_jobs():
             """UPDATE export_jobs SET status='failed',
                error='Processing was interrupted by a Render instance restart or an extended loss of progress. Start a new archive.',
                progress_message='Interrupted before completion', completed_at=NOW(), last_progress_at=NOW()
-               WHERE status IN ('queued','mirroring','compiling')
-               AND last_progress_at < NOW() - INTERVAL '20 minutes'"""
+               WHERE status IN ('queued','mirroring','compiling')"""
         )
     try:
         return int(result.rsplit(' ', 1)[-1])

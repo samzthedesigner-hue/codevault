@@ -43,14 +43,14 @@ def _cover_images(output_dir):
     return front,back
 
 def safe(text, unicode_font=True, supported_codepoints=None):
-    text = unicodedata.normalize("NFC", str(text)).replace("\\t", "    ")
+    text = unicodedata.normalize("NFC", str(text)).replace("\t", "    ")
     if not unicode_font:
         return text.encode("latin-1", errors="replace").decode("latin-1")
     output = []
     for char in text:
         codepoint = ord(char)
         category = unicodedata.category(char)
-        if char in "\\r\\n":
+        if char in "\r\n":
             output.append(char)
         elif category in {"Cc", "Cf", "Cs"}:
             continue

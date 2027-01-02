@@ -99,20 +99,23 @@ class ExportStatusWorker(context: Context, params: WorkerParameters) : Worker(co
         if (Build.VERSION.SDK_INT >= 26 && manager.getNotificationChannel(channelId) == null) {
             manager.createNotificationChannel(NotificationChannel(channelId, "PDF archive updates", NotificationManager.IMPORTANCE_DEFAULT))
         }
-        val notification = if (Build.VERSION.SDK_INT >= 26) {
+        @Suppress("DEPRECATION")
+        val builder = if (Build.VERSION.SDK_INT >= 26) {
             Notification.Builder(applicationContext, channelId)
         } else {
-            @Suppress("DEPRECATION") Notification.Builder(applicationContext)
-        }.setSmallIcon(android.R.drawable.stat_sys_download_done)
+            Notification.Builder(applicationContext)
+        }
+        val notification = builder.setSmallIcon(android.R.drawable.stat_sys_download_done)
             .setContentTitle(title)
             .setContentText(message)
             .setStyle(Notification.BigTextStyle().bigText(message))
             .setAutoCancel(true)
             .build()
-        try:
+        try {
             manager.notify(jobIdNotificationId(title, message), notification)
-        except SecurityException:
-            pass
+        } catch (_: SecurityException) {
+            // Notifications may be disabled by the user; background monitoring must still finish.
+        }
     }
 
     private fun jobIdNotificationId(title: String, message: String): Int = (title + message).hashCode()

@@ -17,25 +17,69 @@ Search providers currently wired into the application include GitHub, GitLab, Co
 The in-app repository browser separates actual source files from descriptions and promotional README material. Its categories are Source, Config, Docs, Assets, Other and All. Opening a file retrieves its content for in-app reading; copying selected or all source files copies code content rather than repository descriptions. Dataset records and samples must not be mislabeled as ordinary repository source files.
 
 
-## Public database read API (no API key)
+## Public database read API for external agents (including Gaifia)
 
-The Cloudflare Worker exposes an unauthenticated, read-only API for external applications. It is designed for public repository data only; it does not expose private notebook snippets, device credentials, authentication records, synchronization internals, or PDF archive downloads.
+The Cloudflare Worker exposes an unauthenticated, **GET-only, read-only** API so Gaifia and other external agents can discover and read indexed public source-code files stored by CodeVault. Gaifia must call these HTTPS routes; it must not connect directly to Neon credentials or D1 credentials.
 
 Base URL: `https://codevault-edge.samzthedesigner.workers.dev/api/public/v1`
 
+### Routes
+
 - `GET /health` — API status.
-- `GET /repositories?q=term&platform=github&language=Python&limit=25&offset=0` — public repository metadata.
-- `GET /source-files?q=term&platform=github&language=Python&limit=25&offset=0` — indexed source-file metadata and source links.
-- `GET /source-files/{id}` — read stored source content (up to 300 KB) for public GitHub, GitLab, Codeberg and Software Heritage records.
-- `GET /openapi.json` — OpenAPI 3.1 specification.
+- `GET /repositories?q=term&platform=github&language=Python&limit=25&offset=0` — public repository metadata from Neon.
+- `GET /source-files?q=term&platform=github&language=Python&limit=25&offset=0` — indexed public source-file metadata, including the stable CodeVault `id`.
+- `GET /source-files/{id}/content` — retrieve the full stored source-code text from **Neon PostgreSQL** (up to 300 KB).
+- `GET /source-files/{id}` — backward-compatible alias for the Neon content endpoint.
+- `GET /mirror/source-files/{id}/content` — retrieve the synchronized **Cloudflare D1** edge-mirror copy (up to 8 KB; `content_truncated` reports when the mirror holds only a preview).
+- `GET /openapi.json` — machine-readable OpenAPI 3.1 contract, including response schemas.
 
-No API key or bearer token is required. CORS permits browser applications from any origin. Results are paginated; `limit` is capped at 100. The API reads from Neon PostgreSQL, the primary database. Use HTTPS and cache responses appropriately.
+### Gaifia read sequence
 
-Example:
+1. Call `GET /source-files?q=...` and follow `pagination.next_offset` while it is not null.
+2. Select a record and retain its `id`, `platform`, `repository_name` and `path`.
+3. Call `GET /source-files/{id}/content` to read the primary, full-content record from Neon.
+4. Optionally call `GET /mirror/source-files/{id}/content` to inspect the D1 mirror copy and compare synchronization state. D1 is a bounded edge preview, not the canonical full-content source.
+5. Treat `content_truncated: true` as an explicit signal that the returned content is incomplete.
 
-    curl 'https://codevault-edge.samzthedesigner.workers.dev/api/public/v1/repositories?q=android&limit=10'
+### Source-file content response
 
-**Privacy boundary:** this public API is intentionally limited to public repository and source-file metadata. It is not a public SQL endpoint and cannot read arbitrary tables or private CodeVault user data. Private notebook data continues to require authenticated CodeVault access. The source-content endpoint deliberately excludes Hugging Face records because some may be gated or private.
+Successful content reads return this stable envelope:
+
+```json
+{
+  "data": {
+    "id": "stable-codevault-source-file-id",
+    "platform": "github",
+    "repository_name": "owner/repository",
+    "path": "src/example.py",
+    "filename": "example.py",
+    "language": "Python",
+    "extension": ".py",
+    "size_bytes": 1200,
+    "sha": "source-content-hash",
+    "source_url": "https://...",
+    "raw_url": "https://...",
+    "content": "print('hello')",
+    "content_encoding": "utf-8",
+    "content_bytes": 1200,
+    "returned_bytes": 1200,
+    "content_truncated": false,
+    "database": "neon_postgresql"
+  },
+  "meta": {
+    "api_version": "1.1.0",
+    "read_only": true,
+    "database": "neon_postgresql",
+    "content_limit_bytes": 300000
+  }
+}
+```
+
+The D1 mirror response uses the same fields and sets `database` to `cloudflare_d1` and `content_limit_bytes` to `8000`.
+
+No API key or bearer token is required for this public-data API. CORS permits browser applications from any origin. Results are paginated; `limit` is capped at 100. The API exposes only public GitHub, GitLab, Codeberg and Software Heritage source-file records. It does not expose private notebook snippets, credentials, device tokens, export archives, arbitrary SQL or private user data. Hugging Face content is excluded because datasets/models may be gated or private.
+
+**Important:** Gaifia gets access through these narrowly scoped API routes, not direct database credentials. All endpoints are read-only; no insert, update, delete, SQL execution or schema access is provided.
 
 ## Notebook
 

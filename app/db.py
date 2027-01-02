@@ -33,6 +33,32 @@ async def close():
 def pool():
     return _pool
 
+async def acquire_job_lock(job_id):
+    if not _pool:
+        raise RuntimeError("Neon database is not connected")
+    conn = await _pool.acquire()
+    try:
+        acquired = await conn.fetchval(
+            "SELECT pg_try_advisory_lock(hashtextextended($1, 0))", str(job_id)
+        )
+        if not acquired:
+            await _pool.release(conn)
+            return None
+        return conn
+    except Exception:
+        await _pool.release(conn)
+        raise
+
+async def release_job_lock(conn, job_id):
+    if conn is None or not _pool:
+        return
+    try:
+        await conn.fetchval(
+            "SELECT pg_advisory_unlock(hashtextextended($1, 0))", str(job_id)
+        )
+    finally:
+        await _pool.release(conn)
+
 async def get_resumable_jobs():
     """Return jobs interrupted by a restart so the PDF worker can resume them."""
     if not _pool:

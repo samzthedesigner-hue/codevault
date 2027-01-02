@@ -1,6 +1,5 @@
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 
-dependencies { implementation("androidx.biometric:biometric:1.1.0") }
 val buildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
 android {
  namespace = "com.codevault.app"

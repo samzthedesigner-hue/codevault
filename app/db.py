@@ -33,20 +33,38 @@ async def close():
 def pool():
     return _pool
 
+async def recover_interrupted_jobs():
+    if not _pool:
+        return 0
+    async with _pool.acquire() as conn:
+        result = await conn.execute(
+            """UPDATE export_jobs SET status='failed',
+               error='Processing was interrupted by a Render instance restart or an extended loss of progress. Start a new archive.',
+               progress_message='Interrupted before completion', completed_at=NOW(), last_progress_at=NOW()
+               WHERE status IN ('queued','mirroring','compiling')
+               AND last_progress_at < NOW() - INTERVAL '20 minutes'"""
+        )
+    try:
+        return int(result.rsplit(' ', 1)[-1])
+    except (ValueError, AttributeError):
+        return 0
+
 async def create_job(job_id, batch_size, options):
     if not _pool:
         raise RuntimeError("Neon database is not connected")
     async with _pool.acquire() as conn:
         await conn.execute(
-            "INSERT INTO export_jobs(id,batch_size,options) VALUES($1::uuid,$2,$3::jsonb)",
-            job_id, batch_size, json.dumps(options),
+            "INSERT INTO export_jobs(id,batch_size,options,total_repositories,progress_message,last_progress_at) VALUES($1::uuid,$2,$3::jsonb,$4,$5,NOW())",
+            job_id, batch_size, json.dumps(options), len(options.get("repositories", [])), "Queued for processing",
         )
 
 async def update_job(job_id, **fields):
     if not _pool:
         return
-    allowed = {"status", "total_entries", "total_pdfs", "processed_entries", "error", "started_at", "completed_at"}
+    allowed = {"status", "total_entries", "total_pdfs", "processed_entries", "processed_repositories", "total_repositories", "progress_message", "error", "started_at", "completed_at"}
     fields = {key: value for key, value in fields.items() if key in allowed}
+    if fields:
+        fields["last_progress_at"] = __import__("datetime").datetime.now(__import__("datetime").timezone.utc)
     if not fields:
         return
     setters, values = [], [job_id]

@@ -1,5 +1,5 @@
 import os, tempfile, zipfile, shutil, uuid, hashlib, asyncio, logging
-from fastapi import FastAPI, HTTPException, BackgroundTasks
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 from .mirror import download_source_files
@@ -38,13 +38,59 @@ class ExportRequest(BaseModel):
     repositories: list[dict] = Field(min_length=1, max_length=50)
     batch_size: int = Field(default=50, ge=1, le=500)
 
+def _normalize_resumed_repository(repo):
+    if isinstance(repo, str):
+        full_name = repo.strip()
+        return {
+            "platform": "github", "full_name": full_name,
+            "name": full_name.rsplit("/", 1)[-1],
+            "url": "https://github.com/" + full_name,
+            "default_branch": "main", "kind": "repository",
+        }
+    if not isinstance(repo, dict):
+        return None
+    normalized = dict(repo)
+    full_name = normalized.get("full_name") or normalized.get("name")
+    if not full_name:
+        return None
+    normalized.setdefault("platform", "github")
+    normalized.setdefault("full_name", full_name)
+    normalized.setdefault("name", str(full_name).rsplit("/", 1)[-1])
+    normalized.setdefault("url", "https://github.com/" + str(full_name))
+    normalized.setdefault("default_branch", "main")
+    normalized.setdefault("kind", "repository")
+    return normalized
+
 @app.on_event("startup")
 async def startup():
     try:
         await db.connect()
-        recovered = await db.recover_interrupted_jobs()
-        if recovered:
-            logger.warning("Marked %s interrupted PDF export job(s) as failed during startup", recovered)
+        resumable = await db.get_resumable_jobs()
+        for row in resumable:
+            job_id = row["id"]
+            raw_repositories = (row.get("options") or {}).get("repositories") or []
+            repositories = [
+                normalized for normalized in
+                (_normalize_resumed_repository(item) for item in raw_repositories)
+                if normalized
+            ]
+            if not repositories:
+                await db.update_job(
+                    job_id, status="failed",
+                    error="The saved export request contains no usable repository records.",
+                    progress_message="Could not resume: repository selection is missing",
+                    completed_at=__import__("datetime").datetime.now(__import__("datetime").timezone.utc),
+                )
+                continue
+            await db.mark_job_resumed(job_id)
+            request = ExportRequest(repositories=repositories, batch_size=int(row.get("batch_size") or 50))
+            JOBS[job_id] = {
+                "id": job_id, "status": "queued", "total_entries": 0, "total_pdfs": 0,
+                "processed_repositories": 0, "total_repositories": len(repositories),
+                "progress_message": "Resuming interrupted PDF archive", "warnings": [],
+            }
+            asyncio.create_task(_run_export(job_id, request))
+            logger.warning("Resumed interrupted PDF export %s with %s repositories", job_id, len(repositories))
     except Exception as exc:
         app.state.db_error = type(exc).__name__
         logger.exception("PDF export database startup failed")
@@ -172,7 +218,7 @@ async def _run_export(job_id: str, req: ExportRequest):
         JOBS.pop(job_id, None)
 
 @app.post("/api/exports", status_code=202)
-async def create_export(req: ExportRequest, background: BackgroundTasks):
+async def create_export(req: ExportRequest):
     if not db.pool():
         raise HTTPException(503, "PDF archive storage is unavailable; Neon database is not connected.")
     if any(job.get("status") in {"queued", "mirroring", "compiling"} for job in JOBS.values()):
@@ -187,7 +233,8 @@ async def create_export(req: ExportRequest, background: BackgroundTasks):
     await db.create_job(job_id, req.batch_size, {
         "repositories": req.repositories
     })
-    background.add_task(_run_export, job_id, req)
+    asyncio.create_task(_run_export(job_id, req))
+    logger.info("Accepted PDF export %s with %s repositories", job_id, len(req.repositories))
     return JOBS[job_id]
 
 @app.get("/api/exports")

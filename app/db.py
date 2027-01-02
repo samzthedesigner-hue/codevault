@@ -160,8 +160,9 @@ async def list_jobs(limit=50):
         return []
     async with _pool.acquire() as conn:
         rows = await conn.fetch(
-            """SELECT id::text,status,batch_size,total_entries,total_pdfs,processed_entries,error,warnings,
-            created_at,started_at,completed_at,(archive_bytes IS NOT NULL) AS has_archive 
+            """SELECT id::text,status,batch_size,total_entries,total_pdfs,processed_entries,
+            processed_repositories,total_repositories,progress_message,error,warnings,
+            created_at,started_at,completed_at,last_progress_at,(archive_bytes IS NOT NULL) AS has_archive 
             FROM export_jobs ORDER BY created_at DESC LIMIT $1""",
             max(1, min(int(limit), 100)),
         )

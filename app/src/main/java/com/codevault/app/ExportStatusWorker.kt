@@ -8,6 +8,13 @@ import android.os.Build
 import android.util.Base64
 import androidx.work.Worker
 import androidx.work.WorkerParameters
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.ExistingWorkPolicy
+import androidx.work.Constraints
+import androidx.work.NetworkType
+import androidx.work.workDataOf
+import androidx.work.WorkManager
+import java.util.concurrent.TimeUnit
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -48,7 +55,8 @@ class ExportStatusWorker(context: Context, params: WorkerParameters) : Worker(co
             }
             if (code >= 500 || code == 429) {
                 connection.disconnect()
-                return Result.retry()
+                scheduleNext(jobId)
+                return Result.success()
             }
             if (code !in 200..299) {
                 connection.disconnect()
@@ -67,11 +75,22 @@ class ExportStatusWorker(context: Context, params: WorkerParameters) : Worker(co
                     notify("PDF archive failed", job.optString("error", "Open CodeVault for details."))
                     Result.success()
                 }
-                else -> Result.retry()
+                else -> { scheduleNext(jobId); Result.success() }
             }
         } catch (_: Exception) {
-            Result.retry()
+            scheduleNext(jobId)
+            Result.success()
         }
+    }
+
+    private fun scheduleNext(jobId: String) {
+        val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+        val next = OneTimeWorkRequestBuilder<ExportStatusWorker>()
+            .setInputData(workDataOf(KEY_JOB_ID to jobId))
+            .setConstraints(constraints)
+            .setInitialDelay(20, TimeUnit.SECONDS)
+            .build()
+        WorkManager.getInstance(applicationContext).enqueueUniqueWork("codevault-export-" + jobId, ExistingWorkPolicy.APPEND_OR_REPLACE, next)
     }
 
     private fun notify(title: String, message: String) {

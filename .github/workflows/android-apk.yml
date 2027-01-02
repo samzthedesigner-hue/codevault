@@ -41,39 +41,33 @@ jobs:
             STORE_PASS="$ANDROID_KEYSTORE_PASSWORD"
             KEY_PASS="$ANDROID_KEY_PASSWORD"
             KEY_ALIAS="${ANDROID_KEY_ALIAS:-codevault}"
+          elif [ -f signing/codevault-release.jks ] && [ -f signing/keystore.properties ]; then
+            KEY_FILE="$GITHUB_WORKSPACE/signing/codevault-release.jks"
+            STORE_PASS="$(sed -n 's/^storePassword=//p' signing/keystore.properties)"
+            KEY_PASS="$(sed -n 's/^keyPassword=//p' signing/keystore.properties)"
+            KEY_ALIAS="$(sed -n 's/^keyAlias=//p' signing/keystore.properties)"
+            test -n "$STORE_PASS"
+            test -n "$KEY_PASS"
+            test -n "$KEY_ALIAS"
           elif [ "$REPOSITORY_PRIVATE" = "true" ]; then
             mkdir -p signing
             KEY_FILE="$GITHUB_WORKSPACE/signing/codevault-release.jks"
-            if [ -f "$KEY_FILE" ] && [ -f signing/keystore.properties ]; then
-              STORE_PASS="$(sed -n 's/^storePassword=//p' signing/keystore.properties)"
-              KEY_PASS="$(sed -n 's/^keyPassword=//p' signing/keystore.properties)"
-              KEY_ALIAS="$(sed -n 's/^keyAlias=//p' signing/keystore.properties)"
-            else
-              STORE_PASS="$(openssl rand -hex 24)"
-              KEY_PASS="$STORE_PASS"
-              KEY_ALIAS="codevault"
-              keytool -genkeypair -v -keystore "$KEY_FILE" -storepass "$STORE_PASS" -keypass "$KEY_PASS" -alias "$KEY_ALIAS" -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=CodeVault,O=CodeVault,C=NG"
-              printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\n' "$STORE_PASS" "$KEY_PASS" "$KEY_ALIAS" > signing/keystore.properties
-              chmod 600 "$KEY_FILE" signing/keystore.properties
-              git config user.name "github-actions[bot]"
-              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-              git add signing/codevault-release.jks signing/keystore.properties
-              git commit -m "Bootstrap private CodeVault signing key"
-              git push origin "HEAD:$GITHUB_REF_NAME"
-            fi
-          else
-            mkdir -p "$RUNNER_TEMP/codevault-signing"
-            KEY_FILE="$RUNNER_TEMP/codevault-signing/codevault-bootstrap.jks"
             STORE_PASS="$(openssl rand -hex 24)"
             KEY_PASS="$STORE_PASS"
             KEY_ALIAS="codevault"
-            keytool -genkeypair -v -keystore "$KEY_FILE" -storepass "$STORE_PASS" -keypass "$KEY_PASS" -alias "$KEY_ALIAS" -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=CodeVault Bootstrap,O=CodeVault,C=NG"
-          fi
-          if [ -n "$ANDROID_KEYSTORE_BASE64" ] || [ "$REPOSITORY_PRIVATE" = "true" ]; then
-            echo "CV_RELEASE_SIGNING_READY=true" >> "$GITHUB_ENV"
+            keytool -genkeypair -v -keystore "$KEY_FILE" -storepass "$STORE_PASS" -keypass "$KEY_PASS" -alias "$KEY_ALIAS" -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=CodeVault,O=CodeVault,C=NG"
+            printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\n' "$STORE_PASS" "$KEY_PASS" "$KEY_ALIAS" > signing/keystore.properties
+            chmod 600 "$KEY_FILE" signing/keystore.properties
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add signing/codevault-release.jks signing/keystore.properties
+            git commit -m "Bootstrap private CodeVault signing key"
+            git push origin "HEAD:$GITHUB_REF_NAME"
           else
-            echo "CV_RELEASE_SIGNING_READY=false" >> "$GITHUB_ENV"
+            echo "No persistent signing key found; refusing to publish an update-incompatible APK."
+            exit 1
           fi
+          echo "CV_RELEASE_SIGNING_READY=true" >> "$GITHUB_ENV"
           echo "::add-mask::$STORE_PASS"
           echo "::add-mask::$KEY_PASS"
           echo "CV_KEYSTORE_FILE=$KEY_FILE" >> "$GITHUB_ENV"
@@ -111,12 +105,6 @@ jobs:
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
           files: app/build/outputs/apk/release/app-release.apk
-      - name: Explain protected release-signing requirement
-        if: ${{ env.CV_RELEASE_SIGNING_READY != 'true' }}
-        run: |
-          echo "APK built and signature-verified. GitHub Release is withheld because this public repository has no protected persistent signing keystore."
-          echo "Add ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_PASSWORD, and ANDROID_KEY_ALIAS as Actions secrets to enable stable releases."
-
       - name: Remove temporary signing material
         if: always()
         run: rm -rf "$RUNNER_TEMP/codevault-signing"

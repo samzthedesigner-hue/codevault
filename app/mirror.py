@@ -81,7 +81,19 @@ async def list_repository_files(repo):
     async with httpx.AsyncClient(timeout=25,follow_redirects=True,headers=headers) as c:
         if platform=="github":
             owner,name=full.split("/",1)
-            r=await c.get(f"https://api.github.com/repos/{owner}/{name}/git/trees/{quote(branch,safe='')}",params={"recursive":"1"})
+            tree_url=f"https://api.github.com/repos/{owner}/{name}/git/trees/{quote(branch,safe='')}"
+            r=await c.get(tree_url,params={"recursive":"1"})
+            if r.status_code == 404:
+                # Search results may omit the repository's actual default branch.
+                # Resolve it from repository metadata before treating the repo as missing.
+                metadata=await c.get(f"https://api.github.com/repos/{owner}/{name}")
+                if metadata.status_code == 200:
+                    default_branch=metadata.json().get("default_branch") or "main"
+                    if default_branch != branch:
+                        branch=default_branch
+                        repo["default_branch"]=branch
+                        tree_url=f"https://api.github.com/repos/{owner}/{name}/git/trees/{quote(branch,safe='')}"
+                        r=await c.get(tree_url,params={"recursive":"1"})
             r.raise_for_status(); data=r.json()
             tree=data.get("tree",[])
             if data.get("truncated"):

@@ -102,7 +102,27 @@ jobs:
           assert "data" in public.json() and "pagination" in public.json()
           assert public.headers.get("Access-Control-Allow-Origin")=="*"
           spec=requests.get(base+"/api/public/v1/openapi.json",timeout=20); spec.raise_for_status()
-          assert spec.json().get("openapi")=="3.1.0"
+          contract=spec.json()
+          assert contract.get("openapi")=="3.1.0"
+          schemas=contract.get("components",{}).get("schemas",{})
+          assert "SourceFileContentResponse" in schemas and "SourceFileListResponse" in schemas
+          source_list=requests.get(base+"/api/public/v1/source-files",params={"limit":1},timeout=30)
+          source_list.raise_for_status()
+          assert "data" in source_list.json() and "pagination" in source_list.json()
+          if source_list.json().get("data"):
+              source_id=source_list.json()["data"][0]["id"]
+              source_content=requests.get(base+"/api/public/v1/source-files/"+source_id+"/content",timeout=30)
+              source_content.raise_for_status()
+              source_data=source_content.json()["data"]
+              assert source_data.get("id")==source_id and "content" in source_data
+              assert source_data.get("database")=="neon_postgresql"
+              assert source_content.json().get("meta",{}).get("read_only") is True
+              d1_content=requests.get(base+"/api/public/v1/mirror/source-files/"+source_id+"/content",timeout=30)
+              assert d1_content.status_code in (200,404), "D1 source mirror endpoint failed: "+str(d1_content.status_code)+" "+d1_content.text[:300]
+              if d1_content.status_code==200:
+                  mirror_data=d1_content.json()["data"]
+                  assert mirror_data.get("database")=="cloudflare_d1" and "content_truncated" in mirror_data
+          print("Gaifia source-file discovery, Neon content retrieval, D1 mirror route and OpenAPI schemas: PASS")
           private_probe=requests.get(base+"/api/public/v1/snippets",timeout=20)
           assert private_probe.status_code==404, "Public API must not expose private snippets"
           print("Unauthenticated public API, CORS, OpenAPI and private-data isolation: PASS")

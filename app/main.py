@@ -82,7 +82,6 @@ async def startup():
                     completed_at=__import__("datetime").datetime.now(__import__("datetime").timezone.utc),
                 )
                 continue
-            await db.mark_job_resumed(job_id)
             request = ExportRequest(repositories=repositories, batch_size=int(row.get("batch_size") or 50))
             JOBS[job_id] = {
                 "id": job_id, "status": "queued", "total_entries": 0, "total_pdfs": 0,
@@ -111,8 +110,22 @@ async def health():
     return payload if connected else JSONResponse(payload, status_code=503)
 
 async def _run_export(job_id: str, req: ExportRequest):
+    lock_conn = None
+    while lock_conn is None:
+        try:
+            lock_conn = await db.acquire_job_lock(job_id)
+        except Exception:
+            logger.exception("Export %s could not check its database worker lock", job_id)
+        if lock_conn is None:
+            await asyncio.sleep(5)
     workdir = tempfile.mkdtemp(prefix="codevault-pdf-")
     try:
+        current = await db.get_job(job_id)
+        if current and current.get("status") == "completed":
+            JOBS.pop(job_id, None)
+            logger.info("Export %s was already completed by the previous Render instance", job_id)
+            return
+        await db.mark_job_resumed(job_id)
         JOBS[job_id]["status"] = "mirroring"
         JOBS[job_id]["progress_message"] = "Starting repository discovery"
         await db.update_job(job_id, status="mirroring", started_at=__import__("datetime").datetime.now(__import__("datetime").timezone.utc), processed_repositories=0, total_repositories=len(req.repositories), progress_message="Starting repository discovery")
@@ -216,6 +229,8 @@ async def _run_export(job_id: str, req: ExportRequest):
         await db.update_job(job_id, status="failed", error=str(exc)[:500], progress_message="PDF archive failed")
         shutil.rmtree(workdir, ignore_errors=True)
         JOBS.pop(job_id, None)
+    finally:
+        await db.release_job_lock(lock_conn, job_id)
 
 @app.post("/api/exports", status_code=202)
 async def create_export(req: ExportRequest):

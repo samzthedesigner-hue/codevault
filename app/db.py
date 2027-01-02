@@ -137,7 +137,7 @@ def _serialize_job(row):
     result = dict(row)
     if not isinstance(result.get("warnings"), list):
         result["warnings"] = json.loads(result.get("warnings") or "[]")
-    for key in ("created_at", "started_at", "completed_at"):
+    for key in ("created_at", "started_at", "completed_at", "last_progress_at"):
         if result.get(key):
             result[key] = result[key].isoformat()
     return result
@@ -147,8 +147,9 @@ async def get_job(job_id):
         return None
     async with _pool.acquire() as conn:
         row = await conn.fetchrow(
-            """SELECT id::text,status,batch_size,total_entries,total_pdfs,processed_entries,error,warnings,
-            created_at,started_at,completed_at,(archive_bytes IS NOT NULL) AS has_archive 
+            """SELECT id::text,status,batch_size,total_entries,total_pdfs,processed_entries,
+            processed_repositories,total_repositories,progress_message,error,warnings,
+            created_at,started_at,completed_at,last_progress_at,(archive_bytes IS NOT NULL) AS has_archive 
             FROM export_jobs WHERE id=$1::uuid""",
             job_id,
         )

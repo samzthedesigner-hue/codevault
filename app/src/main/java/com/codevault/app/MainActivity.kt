@@ -79,6 +79,21 @@ class MainActivity : FragmentActivity() {
    .build()
   WorkManager.getInstance(applicationContext).enqueueUniqueWork("codevault-export-"+jobId,ExistingWorkPolicy.KEEP,work)
  }
+ private fun resumePendingExports(){
+  if(auth.isBlank())return
+  request("GET","/api/exports"){data,err->
+   if(err!=null)return@request
+   val jobs=data?.optJSONArray("jobs")?:JSONArray()
+   for(i in 0 until jobs.length()){
+    val job=jobs.optJSONObject(i)?:continue
+    val state=job.optString("status")
+    val id=job.optString("id")
+    if(id.isNotBlank()&&state in setOf("queued","mirroring","compiling")){
+     scheduleExportStatus(id)
+    }
+   }
+  }
+ }
  private fun warmRenderInBackground(){
   // Wake the PDF/export service through Cloudflare without delaying the UI.
   executor.execute{
@@ -121,6 +136,7 @@ class MainActivity : FragmentActivity() {
      warmRenderInBackground()
      connectToCloudflare()
      runLoginSyncProbe()
+     resumePendingExports()
     }else{
      auth=""
      enrollDeviceSession()
@@ -176,6 +192,7 @@ class MainActivity : FragmentActivity() {
      warmRenderInBackground()
      connectToCloudflare()
      runLoginSyncProbe()
+     resumePendingExports()
     }else{
      auth="";serverConnected=false;showNotebook()
      toast("Notebook opened offline; cloud authentication will retry: "+verifyErr)

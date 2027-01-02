@@ -43,6 +43,7 @@ async def get_resumable_jobs():
                FROM export_jobs
                WHERE status IN ('queued','mirroring','compiling')
                   OR (status='failed' AND error LIKE 'Processing was interrupted%')
+                  OR (status='failed' AND error LIKE 'No supported text source files%')
                ORDER BY created_at ASC"""
         )
     jobs = []

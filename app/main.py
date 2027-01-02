@@ -115,7 +115,7 @@ async def _run_export(job_id: str, req: ExportRequest):
     try:
         JOBS[job_id]["status"] = "mirroring"
         JOBS[job_id]["progress_message"] = "Starting repository discovery"
-        await db.update_job(job_id, status="mirroring", started_at=__import__("datetime").datetime.now(__import__("datetime").timezone.utc), progress_message="Starting repository discovery")
+        await db.update_job(job_id, status="mirroring", started_at=__import__("datetime").datetime.now(__import__("datetime").timezone.utc), processed_repositories=0, total_repositories=len(req.repositories), progress_message="Starting repository discovery")
         logger.info("Export %s started: %s repositories, batch size %s", job_id, len(req.repositories), req.batch_size)
         entries = []
         total_bytes = 0

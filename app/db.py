@@ -17,6 +17,11 @@ async def connect():
     async with _pool.acquire() as conn:
         await conn.execute("ALTER TABLE export_jobs ADD COLUMN IF NOT EXISTS archive_bytes BYTEA")
         await conn.execute("ALTER TABLE export_jobs ADD COLUMN IF NOT EXISTS warnings JSONB NOT NULL DEFAULT '[]'::jsonb")
+        await conn.execute("ALTER TABLE export_jobs ADD COLUMN IF NOT EXISTS processed_repositories INTEGER NOT NULL DEFAULT 0")
+        await conn.execute("ALTER TABLE export_jobs ADD COLUMN IF NOT EXISTS total_repositories INTEGER NOT NULL DEFAULT 0")
+        await conn.execute("ALTER TABLE export_jobs ADD COLUMN IF NOT EXISTS progress_message TEXT NOT NULL DEFAULT 'Queued for processing'")
+        await conn.execute("ALTER TABLE export_jobs ADD COLUMN IF NOT EXISTS last_progress_at TIMESTAMPTZ NOT NULL DEFAULT NOW()")
+        await conn.execute("UPDATE export_jobs SET last_progress_at=created_at WHERE last_progress_at IS NULL")
         await conn.execute("ALTER TABLE source_files ADD COLUMN IF NOT EXISTS content_text TEXT")
 
 async def close():

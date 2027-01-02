@@ -1,4 +1,4 @@
-import os, tempfile, zipfile, shutil, uuid, hashlib
+import os, tempfile, zipfile, shutil, uuid, hashlib, asyncio, logging
 from fastapi import FastAPI, HTTPException, BackgroundTasks
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
@@ -18,6 +18,7 @@ app = FastAPI(
     openapi_url=None,
 )
 JOBS = {}
+logger = logging.getLogger("codevault.exports")
 
 @app.middleware("http")
 async def pdf_service_only(request, call_next):
@@ -41,8 +42,12 @@ class ExportRequest(BaseModel):
 async def startup():
     try:
         await db.connect()
+        recovered = await db.recover_interrupted_jobs()
+        if recovered:
+            logger.warning("Marked %s interrupted PDF export job(s) as failed during startup", recovered)
     except Exception as exc:
         app.state.db_error = type(exc).__name__
+        logger.exception("PDF export database startup failed")
 
 @app.on_event("shutdown")
 async def shutdown():
@@ -63,13 +68,20 @@ async def _run_export(job_id: str, req: ExportRequest):
     workdir = tempfile.mkdtemp(prefix="codevault-pdf-")
     try:
         JOBS[job_id]["status"] = "mirroring"
-        await db.update_job(job_id, status="mirroring")
+        JOBS[job_id]["progress_message"] = "Starting repository discovery"
+        await db.update_job(job_id, status="mirroring", started_at=__import__("datetime").datetime.now(__import__("datetime").timezone.utc), progress_message="Starting repository discovery")
+        logger.info("Export %s started: %s repositories, batch size %s", job_id, len(req.repositories), req.batch_size)
         entries = []
         total_bytes = 0
         limit_reached = False
+        processed_repositories = 0
         for repo in req.repositories:
+            label = repo.get("full_name") or repo.get("name") or "repository"
             try:
-                found = await download_source_files(repo)
+                JOBS[job_id]["progress_message"] = f"Reading {label} ({processed_repositories + 1}/{len(req.repositories)})"
+                await db.update_job(job_id, progress_message=JOBS[job_id]["progress_message"])
+                logger.info("Export %s: reading repository %s (%s/%s)", job_id, label, processed_repositories + 1, len(req.repositories))
+                found = await asyncio.wait_for(download_source_files(repo), timeout=90)
                 for item in found:
                     content = item.get("content", "") or ""
                     size = len(content.encode("utf-8", errors="replace"))
@@ -89,10 +101,17 @@ async def _run_export(job_id: str, req: ExportRequest):
                     entries.append(item)
                 if limit_reached:
                     break
+            except asyncio.TimeoutError:
+                JOBS[job_id]["warnings"].append(f"{label}: timed out after 90 seconds and was skipped.")
+                logger.warning("Export %s: repository %s timed out", job_id, label)
             except Exception as exc:
-                JOBS[job_id]["warnings"].append(
-                    f"{repo.get('full_name', 'repository')}: {type(exc).__name__}"
-                )
+                JOBS[job_id]["warnings"].append(f"{label}: {type(exc).__name__}")
+                logger.exception("Export %s: repository %s failed", job_id, label)
+            finally:
+                processed_repositories += 1
+                JOBS[job_id]["processed_repositories"] = processed_repositories
+                JOBS[job_id]["progress_message"] = f"Read {processed_repositories} of {len(req.repositories)} repositories"
+                await db.update_job(job_id, processed_repositories=processed_repositories, progress_message=JOBS[job_id]["progress_message"])
         if not entries:
             raise ValueError("No supported text source files or code-bearing dataset samples were found.")
 
@@ -108,8 +127,10 @@ async def _run_export(job_id: str, req: ExportRequest):
 
         JOBS[job_id]["status"] = "compiling"
         JOBS[job_id]["total_entries"] = len(entries)
-        await db.update_job(job_id, status="compiling", total_entries=len(entries))
-        pdfs = compile_batches(entries, workdir, req.batch_size)
+        JOBS[job_id]["progress_message"] = f"Compiling {len(entries)} unique source files into PDF batches"
+        await db.update_job(job_id, status="compiling", total_entries=len(entries), progress_message=JOBS[job_id]["progress_message"])
+        logger.info("Export %s: compiling %s unique source files", job_id, len(entries))
+        pdfs = await asyncio.to_thread(compile_batches, entries, workdir, req.batch_size)
 
         zip_path = os.path.join(workdir, "CodeVault_Source_Archives.zip")
         with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as archive:
@@ -131,14 +152,17 @@ async def _run_export(job_id: str, req: ExportRequest):
             "status": "completed",
             "total_pdfs": len(pdfs),
             "total_entries": len(entries),
+            "progress_message": "PDF archive is ready",
         })
+        logger.info("Export %s completed: %s entries, %s PDFs", job_id, len(entries), len(pdfs))
         # The ZIP is already persisted in Neon; keep Render's free instance
         # memory and ephemeral disk available for the next archive.
         shutil.rmtree(workdir, ignore_errors=True)
         JOBS.pop(job_id, None)
     except Exception as exc:
-        JOBS[job_id].update({"status": "failed", "error": str(exc)[:500]})
-        await db.update_job(job_id, status="failed", error=str(exc)[:500])
+        logger.exception("Export %s failed", job_id)
+        JOBS[job_id].update({"status": "failed", "error": str(exc)[:500], "progress_message": "PDF archive failed"})
+        await db.update_job(job_id, status="failed", error=str(exc)[:500], progress_message="PDF archive failed")
         shutil.rmtree(workdir, ignore_errors=True)
         JOBS.pop(job_id, None)
 
@@ -151,10 +175,12 @@ async def create_export(req: ExportRequest, background: BackgroundTasks):
     job_id = str(uuid.uuid4())
     JOBS[job_id] = {
         "id": job_id, "status": "queued", "total_entries": 0,
-        "total_pdfs": 0, "warnings": [],
+        "total_pdfs": 0, "processed_repositories": 0,
+        "total_repositories": len(req.repositories),
+        "progress_message": "Queued for processing", "warnings": [],
     }
     await db.create_job(job_id, req.batch_size, {
-        "repositories": [repo.get("full_name") for repo in req.repositories]
+        "repositories": req.repositories
     })
     background.add_task(_run_export, job_id, req)
     return JOBS[job_id]

@@ -46,3 +46,17 @@ def test_huggingface_datasets_are_not_treated_as_source_repositories():
             "full_name": "example/dataset",
             "url": "https://huggingface.co/datasets/example/dataset",
         }))
+
+def test_pdf_compiler_handles_unicode_and_emoji_without_aborting(tmp_path):
+    entry = {
+        "application": "Café — résumé 😀",
+        "language": "Python",
+        "platform": "github",
+        "repository": "demo/unicode",
+        "path": "src/naïve.py",
+        "source_url": "https://example.invalid/naïve.py",
+        "content": "# smart quotes: ‘hello’ — café • 😀\\nprint('こんにちは')",
+    }
+    paths = compile_batches([entry], str(tmp_path), 50)
+    assert len(paths) == 1
+    assert Path(paths[0]).stat().st_size > 0

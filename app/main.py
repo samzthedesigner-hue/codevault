@@ -130,7 +130,12 @@ async def _run_export(job_id: str, req: ExportRequest):
         JOBS[job_id]["progress_message"] = f"Compiling {len(entries)} unique source files into PDF batches"
         await db.update_job(job_id, status="compiling", total_entries=len(entries), progress_message=JOBS[job_id]["progress_message"])
         logger.info("Export %s: compiling %s unique source files", job_id, len(entries))
-        pdfs = await asyncio.to_thread(compile_batches, entries, workdir, req.batch_size)
+        compile_task = asyncio.create_task(asyncio.to_thread(compile_batches, entries, workdir, req.batch_size))
+        while not compile_task.done():
+            await asyncio.sleep(60)
+            if not compile_task.done():
+                await db.update_job(job_id, progress_message="Compiling PDF batches; this step is still active")
+        pdfs = await compile_task
 
         zip_path = os.path.join(workdir, "CodeVault_Source_Archives.zip")
         with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as archive:

@@ -16,9 +16,6 @@ import java.net.URL
 import java.util.concurrent.Executors
 import android.util.Base64
 import android.content.Intent
-import androidx.biometric.BiometricManager
-import androidx.biometric.BiometricPrompt
-import androidx.core.content.ContextCompat
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import javax.crypto.Cipher
@@ -86,96 +83,80 @@ class MainActivity : FragmentActivity() {
   layout()
   root.addView(logoView(),LinearLayout.LayoutParams(dp(76),dp(76)).apply{gravity=Gravity.CENTER;bottomMargin=dp(12)})
   root.addView(label("CODEVAULT",28f,blue,true),match())
-  root.addView(label("Unlock your notebook with fingerprint",14f,muted),match())
-  val stored=getSharedPreferences("codevault_biometric",Context.MODE_PRIVATE)
-  if(stored.contains("ciphertext") && biometricAvailable()){
-   root.addView(label("Touch the fingerprint scanner to continue",13f,muted),top(24))
-   root.addView(button("🫆  SCAN FINGERPRINT"){
-    unlockWithBiometric()
-   },top(16))
-   root.addView(button("Open local vault offline"){auth="";serverConnected=false;showNotebook()},top(10))
-   root.post{unlockWithBiometric()}
-  }else{
-   showCredentialEnrollment()
-  }
- }
- private fun biometricAvailable():Boolean =
-  BiometricManager.from(this).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)==BiometricManager.BIOMETRIC_SUCCESS
- private fun showCredentialEnrollment(){
-  layout()
-  root.addView(logoView(),LinearLayout.LayoutParams(dp(76),dp(76)).apply{gravity=Gravity.CENTER;bottomMargin=dp(12)})
-  root.addView(label("FINGERPRINT SETUP",20f,blue,true),match())
-  root.addView(label("No account, username or password required. CodeVault creates a private device key and protects it with your phone's fingerprint authentication.",12f,muted),top(8))
-  root.addView(button("🫆  SET UP FINGERPRINT ACCESS"){
-   if(!biometricAvailable()){toast("Enable fingerprint authentication in Android settings first");return@button}
-   val bytes=ByteArray(32);java.security.SecureRandom().nextBytes(bytes)
-   val token=Base64.encodeToString(bytes,Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
-   val payload=JSONObject().put("token",token)
-   request("POST","/api/device/enroll",payload){_,err->
-    if(err!=null){toast("Device setup failed: $err");return@request}
-    enrollBiometricCredential("Bearer "+token)
+  root.addView(label("Opening your notebook…",14f,muted),top(12))
+  root.addView(label("Cloud databases will connect in the background. Your local notebook remains available offline.",12f,muted),top(8))
+  val prefs=getSharedPreferences("codevault_device_session",Context.MODE_PRIVATE)
+  val saved=try{decryptDeviceToken(prefs.getString("iv","")!!,prefs.getString("ciphertext","")!!)}catch(_:Exception){""}
+  if(saved.isNotBlank()){
+   auth="Bearer "+saved
+   request("GET","/api/catalog"){_,err->
+    if(err==null){
+     serverConnected=true
+     showNotebook()
+     warmRenderInBackground()
+     connectToCloudflare()
+     runLoginSyncProbe()
+    }else{
+     auth=""
+     enrollDeviceSession()
+    }
    }
-  },top(22))
-  root.addView(button("Open local vault offline"){auth="";serverConnected=false;showNotebook()},top(10))
+  }else enrollDeviceSession()
  }
- private fun biometricKey():SecretKey{
+ private fun deviceSessionKey():SecretKey{
   val store=KeyStore.getInstance("AndroidKeyStore").apply{load(null)}
-  val existing=store.getKey("CodeVaultBiometricKey",null) as? SecretKey
+  val existing=store.getKey("CodeVaultDeviceSessionKey",null) as? SecretKey
   if(existing!=null)return existing
   val generator=KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES,"AndroidKeyStore")
-  generator.init(KeyGenParameterSpec.Builder("CodeVaultBiometricKey",KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+  generator.init(KeyGenParameterSpec.Builder("CodeVaultDeviceSessionKey",KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
    .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-   .setUserAuthenticationRequired(true).setInvalidatedByBiometricEnrollment(false).build())
+   .setUserAuthenticationRequired(false).build())
   return generator.generateKey()
  }
- private fun biometricPrompt(cipher:Cipher,success:(Cipher)->Unit){
-  val prompt=BiometricPrompt(this,ContextCompat.getMainExecutor(this),object:BiometricPrompt.AuthenticationCallback(){
-   override fun onAuthenticationSucceeded(result:BiometricPrompt.AuthenticationResult){
-    result.cryptoObject?.cipher?.let{success(it)} ?: toast("Fingerprint verification did not return a secure key")
-   }
-   override fun onAuthenticationError(code:Int,message:CharSequence){toast(message.toString())}
-  })
-  val info=BiometricPrompt.PromptInfo.Builder().setTitle("Unlock CodeVault")
-   .setSubtitle("Verify your fingerprint to continue")
-   .setNegativeButtonText("Cancel")
-   .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG).build()
-  prompt.authenticate(info,BiometricPrompt.CryptoObject(cipher))
+ private fun encryptDeviceToken(token:String){
+  val cipher=Cipher.getInstance("AES/GCM/NoPadding")
+  cipher.init(Cipher.ENCRYPT_MODE,deviceSessionKey())
+  val encrypted=cipher.doFinal(token.toByteArray(Charsets.UTF_8))
+  getSharedPreferences("codevault_device_session",Context.MODE_PRIVATE).edit()
+   .putString("iv",Base64.encodeToString(cipher.iv,Base64.NO_WRAP))
+   .putString("ciphertext",Base64.encodeToString(encrypted,Base64.NO_WRAP)).apply()
  }
- private fun enrollBiometricCredential(value:String){
-  try{
-   val cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.ENCRYPT_MODE,biometricKey())
-   biometricPrompt(cipher){authenticated->
-    val encrypted=authenticated.doFinal(value.toByteArray(Charsets.UTF_8))
-    getSharedPreferences("codevault_biometric",Context.MODE_PRIVATE).edit()
-     .putString("iv",Base64.encodeToString(authenticated.iv,Base64.NO_WRAP))
-     .putString("ciphertext",Base64.encodeToString(encrypted,Base64.NO_WRAP)).apply()
-    auth=value;serverConnected=false;showNotebook();warmRenderInBackground();connectToCloudflare();runLoginSyncProbe();toast("Fingerprint unlock enabled")
-   }
-  }catch(e:Exception){showCredentialEnrollment();toast("Could not enable fingerprint unlock: ${e.message}")}
+ private fun decryptDeviceToken(ivText:String,cipherText:String):String{
+  if(ivText.isBlank()||cipherText.isBlank())return ""
+  val cipher=Cipher.getInstance("AES/GCM/NoPadding")
+  cipher.init(Cipher.DECRYPT_MODE,deviceSessionKey(),GCMParameterSpec(128,Base64.decode(ivText,Base64.NO_WRAP)))
+  return String(cipher.doFinal(Base64.decode(cipherText,Base64.NO_WRAP)),Charsets.UTF_8)
  }
- private fun unlockWithBiometric(){
-  try{
-   val prefs=getSharedPreferences("codevault_biometric",Context.MODE_PRIVATE)
-   val iv=Base64.decode(prefs.getString("iv",""),Base64.NO_WRAP)
-   val encrypted=Base64.decode(prefs.getString("ciphertext",""),Base64.NO_WRAP)
-   val cipher=Cipher.getInstance("AES/GCM/NoPadding")
-   cipher.init(Cipher.DECRYPT_MODE,biometricKey(),GCMParameterSpec(128,iv))
-   biometricPrompt(cipher){authenticated->
-    val credential=String(authenticated.doFinal(encrypted),Charsets.UTF_8)
-    if(credential.startsWith("Basic ")){
-     prefs.edit().clear().apply()
-     auth="";serverConnected=false
-     showCredentialEnrollment()
-     toast("Security update: set up fingerprint access again. No account details are needed.")
-     return@biometricPrompt
-    }
-    auth=credential
-    request("GET","/api/catalog"){_,err->
-     if(err==null){serverConnected=true;showNotebook();warmRenderInBackground();runLoginSyncProbe();connectToCloudflare()}
-     else{auth="";serverConnected=false;toast("Sign-in could not reach CodeVault: $err. Retry fingerprint unlock when online.");showLogin()}
+ private fun enrollDeviceSession(){
+  val bytes=ByteArray(32);java.security.SecureRandom().nextBytes(bytes)
+  val token=Base64.encodeToString(bytes,Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+  request("POST","/api/device/enroll",JSONObject().put("token",token)){_,err->
+   if(err!=null){
+    auth=""
+    serverConnected=false
+    showNotebook()
+    toast("Cloud sign-in unavailable; notebook opened offline. Cloud sync will retry when available.")
+    return@request
+   }
+   try{encryptDeviceToken(token)}catch(e:Exception){
+    auth="";serverConnected=false;showNotebook()
+    toast("Secure device session could not be saved; notebook opened offline.")
+    return@request
+   }
+   auth="Bearer "+token
+   request("GET","/api/catalog"){_,verifyErr->
+    if(verifyErr==null){
+     serverConnected=true
+     showNotebook()
+     warmRenderInBackground()
+     connectToCloudflare()
+     runLoginSyncProbe()
+    }else{
+     auth="";serverConnected=false;showNotebook()
+     toast("Notebook opened offline; cloud authentication will retry: "+verifyErr)
     }
    }
-  }catch(e:Exception){toast("Fingerprint unlock needs setup again: ${e.message}");showCredentialEnrollment()}
+  }
  }
  private fun runLoginSyncProbe(){
   request("GET","/api/diagnostics/database"){_,err->
@@ -231,7 +212,6 @@ class MainActivity : FragmentActivity() {
   toolbar.addView(button("Export"){exportSnippets()},LinearLayout.LayoutParams(0,dp(54),1f))
   toolbar.addView(button("Import"){importSnippets()},LinearLayout.LayoutParams(0,dp(54),1f))
   root.addView(toolbar,top(10))
-  root.addView(button("Lock CodeVault"){auth="";serverConnected=false;showLogin()},top(8))
   root.addView(button("Clear all snippets"){confirmClearAll()},top(8))
   root.addView(label("Add or edit snippet",13f,muted,true),top(16))
   titleInput=input("Snippet name");languageInput=input("Language (Kotlin, Python, SQL…)");tagsInput=input("Tags, separated by commas")
